@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  App as AntdApp,
   Layout,
   Typography,
   Button,
@@ -13,6 +14,8 @@ import {
   Empty,
   Popconfirm,
   Alert,
+  Modal,
+  Input,
 } from "antd";
 import {
   PlayCircleOutlined,
@@ -31,8 +34,15 @@ import {
   UserOutlined,
   SettingOutlined,
   LineChartOutlined,
+  LockOutlined,
+  KeyOutlined,
 } from "@ant-design/icons";
 import { ProgressAnalytics } from "@/components/ProgressAnalytics";
+import {
+  isPackageLockedForUser,
+  redeemVoucherCode,
+  useAccessState,
+} from "@/lib/access-store";
 import {
   getAllManagedQuestions,
   useManagedPackages,
@@ -93,9 +103,13 @@ const SUBTEST_META: Record<
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { message } = AntdApp.useApp();
   const sessions = useSessions();
   const managedPackages = useManagedPackages();
   const profile = useUserProfile();
+  const accessState = useAccessState();
+  const [voucherModalOpen, setVoucherModalOpen] = useState(false);
+  const [voucherInput, setVoucherInput] = useState("");
 
   const activePackages = useMemo<QuestionPackage[]>(() => {
     const enabled = managedPackages.filter((p) => p.enabled);
@@ -462,29 +476,51 @@ export default function DashboardPage() {
               </section>
 
               {/* Filter Chips */}
-              <Space size={8} wrap>
-                {(
-                  [
-                    { key: "all", label: "Semua" },
-                    { key: "complete", label: "Lengkap 110 Soal" },
-                    { key: "partial", label: "Latihan Parsial" },
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    onClick={() => setPackageFilter(f.key)}
-                    className={`filter-pill${packageFilter === f.key ? " is-active" : ""}`}
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 10,
+                }}
+              >
+                <Space size={8} wrap>
+                  {(
+                    [
+                      { key: "all", label: "Semua" },
+                      { key: "complete", label: "Lengkap 110 Soal" },
+                      { key: "partial", label: "Latihan Parsial" },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setPackageFilter(f.key)}
+                      className={`filter-pill${packageFilter === f.key ? " is-active" : ""}`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </Space>
+
+                {activePackages.some((p) => isPackageLockedForUser(accessState, p.id)) && (
+                  <Button
+                    size="small"
+                    shape="round"
+                    icon={<KeyOutlined />}
+                    onClick={() => setVoucherModalOpen(true)}
                   >
-                    {f.label}
-                  </button>
-                ))}
-              </Space>
+                    Tukar Kode Akses
+                  </Button>
+                )}
+              </div>
 
               {/* Tryout Package Row Stack */}
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {filteredPackages.map((pkg) => {
                   const counts = countPackageSubtests(pkg.questions);
+                  const isLocked = isPackageLockedForUser(accessState, pkg.id);
                   const minutes = pkg.isCompleteSkd
                     ? OFFICIAL_SKD_CONFIG.DURATION_MINUTES
                     : Math.ceil((pkg.questions.length * 55) / 60);
@@ -505,15 +541,19 @@ export default function DashboardPage() {
                             width: 44,
                             height: 44,
                             borderRadius: 999,
-                            background: pkg.isCompleteSkd ? "#ebf3fa" : "#f1f5f9",
-                            color: "#28527a",
+                            background: isLocked
+                              ? "#f1f5f9"
+                              : pkg.isCompleteSkd
+                              ? "#ebf3fa"
+                              : "#f1f5f9",
+                            color: isLocked ? "#94a3b8" : "#28527a",
                             display: "grid",
                             placeItems: "center",
                             fontSize: 18,
                             flexShrink: 0,
                           }}
                         >
-                          <FileTextOutlined />
+                          {isLocked ? <LockOutlined /> : <FileTextOutlined />}
                         </div>
 
                         <div style={{ minWidth: 0 }}>
@@ -571,29 +611,48 @@ export default function DashboardPage() {
                       </div>
 
                       <Space wrap size={8}>
-                        {!pkg.isCompleteSkd && (
+                        {isLocked ? (
                           <Button
                             shape="round"
-                            icon={<ThunderboltOutlined />}
-                            onClick={() => handleStartTryout(pkg.id, true)}
+                            icon={<LockOutlined />}
+                            onClick={() => setVoucherModalOpen(true)}
+                            style={{
+                              background: "#f1f5f9",
+                              borderColor: "#e2e8f0",
+                              color: "#475569",
+                              fontWeight: 500,
+                              paddingInline: 16,
+                            }}
                           >
-                            Lengkapi 110 Soal
+                            Buka Akses
                           </Button>
+                        ) : (
+                          <>
+                            {!pkg.isCompleteSkd && (
+                              <Button
+                                shape="round"
+                                icon={<ThunderboltOutlined />}
+                                onClick={() => handleStartTryout(pkg.id, true)}
+                              >
+                                Lengkapi 110 Soal
+                              </Button>
+                            )}
+                            <Button
+                              type="primary"
+                              shape="round"
+                              icon={<PlayCircleOutlined />}
+                              onClick={() => handleStartTryout(pkg.id, false)}
+                              style={{
+                                background: "#28527a",
+                                borderColor: "#28527a",
+                                fontWeight: 500,
+                                paddingInline: 18,
+                              }}
+                            >
+                              Mulai Tryout
+                            </Button>
+                          </>
                         )}
-                        <Button
-                          type="primary"
-                          shape="round"
-                          icon={<PlayCircleOutlined />}
-                          onClick={() => handleStartTryout(pkg.id, false)}
-                          style={{
-                            background: "#28527a",
-                            borderColor: "#28527a",
-                            fontWeight: 500,
-                            paddingInline: 18,
-                          }}
-                        >
-                          Mulai Tryout
-                        </Button>
                       </Space>
                     </div>
                   );
@@ -925,6 +984,44 @@ export default function DashboardPage() {
           )}
         </main>
       </Content>
+
+      <Modal
+        title="Masukkan Kode Akses / Voucher"
+        open={voucherModalOpen}
+        onCancel={() => setVoucherModalOpen(false)}
+        okText="Aktifkan Akses"
+        cancelText="Batal"
+        onOk={() => {
+          const res = redeemVoucherCode(voucherInput);
+          if (res.ok) {
+            message.success(res.message);
+            setVoucherInput("");
+            setVoucherModalOpen(false);
+          } else {
+            message.error(res.message);
+          }
+        }}
+      >
+        <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>
+          Masukkan kode voucher yang Anda terima untuk membuka paket tryout berbayar.
+        </Text>
+        <Input
+          prefix={<KeyOutlined style={{ color: "#94a3b8" }} />}
+          placeholder="Contoh: CPNS2026"
+          value={voucherInput}
+          onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+          onPressEnter={() => {
+            const res = redeemVoucherCode(voucherInput);
+            if (res.ok) {
+              message.success(res.message);
+              setVoucherInput("");
+              setVoucherModalOpen(false);
+            } else {
+              message.error(res.message);
+            }
+          }}
+        />
+      </Modal>
     </Layout>
   );
 }

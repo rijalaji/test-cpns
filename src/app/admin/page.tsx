@@ -30,7 +30,15 @@ import {
   ReloadOutlined,
   SettingOutlined,
   SearchOutlined,
+  KeyOutlined,
+  LockOutlined,
 } from "@ant-design/icons";
+import {
+  addVoucherCode,
+  deleteVoucherCode,
+  setPackagePaidStatus,
+  useAccessState,
+} from "@/lib/access-store";
 import { countPackageSubtests } from "@/lib/packages";
 import {
   addQuestionToPackage,
@@ -56,6 +64,11 @@ export default function AdminPage() {
   const router = useRouter();
   const { message } = AntdApp.useApp();
   const packages = useManagedPackages();
+  const accessState = useAccessState();
+
+  const [voucherCodeInput, setVoucherCodeInput] = useState("");
+  const [voucherLabelInput, setVoucherLabelInput] = useState("");
+  const [voucherTargetPkgs, setVoucherTargetPkgs] = useState<string[]>([]);
 
   const [activeTab, setActiveTab] = useState<string>("packages");
   const [selectedPkgId, setSelectedPkgId] = useState<string>(
@@ -330,6 +343,25 @@ export default function AdminPage() {
                           },
                         },
                         {
+                          title: "Akses",
+                          key: "paid",
+                          width: 120,
+                          render: (_, pkg) => {
+                            const isPaid = accessState.lockedPackageIds.includes(pkg.id);
+                            return (
+                              <Switch
+                                size="small"
+                                checked={isPaid}
+                                checkedChildren={<><LockOutlined /> Berbayar</>}
+                                unCheckedChildren="Gratis"
+                                onChange={(checked) =>
+                                  setPackagePaidStatus(pkg.id, checked)
+                                }
+                              />
+                            );
+                          },
+                        },
+                        {
                           title: "Status",
                           key: "enabled",
                           width: 110,
@@ -552,6 +584,136 @@ export default function AdminPage() {
                         ]}
                       />
                     )}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: "vouchers",
+              label: `Kode Akses & Voucher (${accessState.vouchers.length})`,
+              children: (
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 14,
+                      padding: 16,
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 10,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Input
+                      prefix={<KeyOutlined style={{ color: "#94a3b8" }} />}
+                      placeholder="Kode (mis. VIP2026)"
+                      value={voucherCodeInput}
+                      onChange={(e) => setVoucherCodeInput(e.target.value.toUpperCase())}
+                      style={{ width: 180 }}
+                    />
+                    <Input
+                      placeholder="Label (mis. Akses Batch 1)"
+                      value={voucherLabelInput}
+                      onChange={(e) => setVoucherLabelInput(e.target.value)}
+                      style={{ width: 220 }}
+                    />
+                    <Select
+                      mode="multiple"
+                      allowClear
+                      placeholder="Semua paket berbayar"
+                      value={voucherTargetPkgs}
+                      onChange={setVoucherTargetPkgs}
+                      style={{ minWidth: 220, flex: 1 }}
+                      options={packages.map((p) => ({
+                        label: p.name,
+                        value: p.id,
+                      }))}
+                    />
+                    <Button
+                      type="primary"
+                      icon={<PlusOutlined />}
+                      style={{ background: "#28527a", borderColor: "#28527a" }}
+                      onClick={() => {
+                        if (!voucherCodeInput.trim()) {
+                          message.warning("Kode voucher wajib diisi");
+                          return;
+                        }
+                        addVoucherCode({
+                          code: voucherCodeInput,
+                          label: voucherLabelInput,
+                          packageIds: voucherTargetPkgs,
+                        });
+                        setVoucherCodeInput("");
+                        setVoucherLabelInput("");
+                        setVoucherTargetPkgs([]);
+                        message.success("Kode voucher ditambahkan");
+                      }}
+                    >
+                      Buat Kode
+                    </Button>
+                  </div>
+
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 14,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <Table
+                      dataSource={accessState.vouchers}
+                      rowKey="code"
+                      size="small"
+                      pagination={false}
+                      columns={[
+                        {
+                          title: "Kode Akses",
+                          dataIndex: "code",
+                          render: (code: string) => (
+                            <Text code strong copyable>
+                              {code}
+                            </Text>
+                          ),
+                        },
+                        {
+                          title: "Keterangan",
+                          dataIndex: "label",
+                        },
+                        {
+                          title: "Cakupan Paket",
+                          dataIndex: "packageIds",
+                          render: (ids: string[]) =>
+                            ids.length === 0 ? (
+                              <Tag color="blue">Semua Paket Berbayar</Tag>
+                            ) : (
+                              <Space size={4} wrap>
+                                {ids.map((id) => (
+                                  <Tag key={id}>{id}</Tag>
+                                ))}
+                              </Space>
+                            ),
+                        },
+                        {
+                          title: "Aksi",
+                          align: "end" as const,
+                          render: (_, v) => (
+                            <Popconfirm
+                              title={`Hapus kode ${v.code}?`}
+                              onConfirm={() => deleteVoucherCode(v.code)}
+                            >
+                              <Button
+                                size="small"
+                                type="text"
+                                danger
+                                icon={<DeleteOutlined />}
+                              />
+                            </Popconfirm>
+                          ),
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
               ),

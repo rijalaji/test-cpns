@@ -196,3 +196,25 @@ export function createNewSession(params: {
   saveSession(session);
   return session;
 }
+
+export function createWrongReviewSession(params: {
+  sourceTitle: string;
+  wrongQuestionIds: string[];
+}): ExamSession {
+  const session: ExamSession = {
+    id: `cat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    title: `Ulangi Soal Salah — ${params.sourceTitle}`,
+    mode: "practice_topic",
+    questionIds: params.wrongQuestionIds,
+    durationSeconds: 0,
+    remainingSeconds: 0,
+    startedAt: Date.now(),
+    currentIndex: 0,
+    answers: {},
+    flaggedIds: [],
+    status: "in_progress",
+  };
+
+  saveSession(session);
+  return session;
+}

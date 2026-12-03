@@ -27,11 +27,12 @@ import {
   CloseCircleFilled,
   TrophyOutlined,
   WarningOutlined,
+  PrinterOutlined,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
 import { getAllManagedQuestions } from "@/lib/package-store";
 import { SUBTEST_COLORS, evaluateSession, formatTime } from "@/lib/scoring";
-import { createNewSession } from "@/lib/storage";
+import { createNewSession, createWrongReviewSession } from "@/lib/storage";
 import { useSession } from "@/lib/use-sessions";
 import { Question, Subtest } from "@/types/exam";
 
@@ -122,9 +123,28 @@ export default function ResultPage() {
     (s) => evaluation.subtestScores[s].totalCount > 0
   );
 
+  const wrongQuestionIds = sessionQuestions
+    .filter((q) => {
+      const userAns = session.answers[q.id];
+      const opt = q.options.find((o) => o.label === userAns);
+      const score = opt?.score ?? 0;
+      return q.subtest === "TKP" ? score < 4 : score < 5;
+    })
+    .map((q) => q.id);
+
+  const handleRetryWrong = () => {
+    if (wrongQuestionIds.length === 0) return;
+    const next = createWrongReviewSession({
+      sourceTitle: session.title,
+      wrongQuestionIds,
+    });
+    router.push(`/exam/${next.id}`);
+  };
+
   return (
     <Layout style={{ minHeight: "100vh", background: "#f5f7fa" }}>
       <Header
+        className="no-print"
         style={{
           background: "#fff",
           borderBottom: "1px solid #e5e7eb",
@@ -135,6 +155,8 @@ export default function ResultPage() {
           position: "sticky",
           top: 0,
           zIndex: 10,
+          flexWrap: "wrap",
+          gap: 8,
         }}
       >
         <Space>
@@ -145,9 +167,22 @@ export default function ResultPage() {
             Hasil & Pembahasan
           </Title>
         </Space>
-        <Button type="primary" icon={<RedoOutlined />} onClick={handleRetry}>
-          Ulangi Sesi
-        </Button>
+        <Space wrap size={8}>
+          <Button icon={<PrinterOutlined />} onClick={() => window.print()}>
+            Cetak / PDF
+          </Button>
+          {wrongQuestionIds.length > 0 && (
+            <Button
+              icon={<WarningOutlined />}
+              onClick={handleRetryWrong}
+            >
+              Latih Soal Salah ({wrongQuestionIds.length})
+            </Button>
+          )}
+          <Button type="primary" icon={<RedoOutlined />} onClick={handleRetry}>
+            Ulangi Sesi
+          </Button>
+        </Space>
       </Header>
 
       <Content style={{ padding: "24px 16px", maxWidth: 1120, width: "100%", margin: "0 auto" }}>

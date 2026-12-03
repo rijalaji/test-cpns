@@ -16,6 +16,12 @@ Semua perubahan utama pada project **SiapCPNS** tercatat di bawah ini.
   - Menambahkan rata-rata skor per subtes (TWK, TIU, TKP) terhadap Passing Grade dan daftar analitik kelemahan per topik dengan tombol latihan langsung.
 - **Halaman Profil Peserta** (`src/app/profile/page.tsx`, `src/lib/profile-store.ts`):
   - Membuat halaman `/profile` untuk mengatur nama peserta, target formasi/instansi, target skor SKD, melihat ringkasan pencapaian, serta reset riwayat ujian.
+- **Sistem Kode Akses & Voucher Paket Berbayar** (`src/lib/access-store.ts`, `src/app/admin/page.tsx`, `src/app/page.tsx`):
+  - Admin dapat mengatur paket menjadi *Gratis* atau *Berbayar (Terkunci)* serta membuat kode voucher akses.
+  - Peserta dapat menukar kode akses melalui modal **Buka Akses / Tukar Kode Akses** di halaman Tryout.
+- **Mode Latih Soal Salah & Cetak Rapor PDF** (`src/lib/storage.ts`, `src/app/result/[sessionId]/page.tsx`, `src/app/globals.css`):
+  - Menambahkan tombol **`Latih Soal Salah`** di halaman hasil untuk mengulang soal-soal yang belum optimal.
+  - Menambahkan tombol **`Cetak / PDF`** lengkap dengan aturan `@media print`.
 
 ### Changed
 - **Desain Ulang Halaman Beranda** (`src/app/page.tsx`, `src/app/layout.tsx`, `src/app/globals.css`):
