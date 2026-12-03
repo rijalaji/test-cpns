@@ -218,3 +218,22 @@ export function createWrongReviewSession(params: {
   saveSession(session);
   return session;
 }
+
+export function createBookmarkReviewSession(questionIds: string[]): ExamSession {
+  const session: ExamSession = {
+    id: `cat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    title: `Latihan Soal Tersimpan (${questionIds.length} Soal)`,
+    mode: "practice_topic",
+    questionIds,
+    durationSeconds: 0,
+    remainingSeconds: 0,
+    startedAt: Date.now(),
+    currentIndex: 0,
+    answers: {},
+    flaggedIds: [],
+    status: "in_progress",
+  };
+
+  saveSession(session);
+  return session;
+}

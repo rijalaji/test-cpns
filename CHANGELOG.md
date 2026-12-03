@@ -22,6 +22,9 @@ Semua perubahan utama pada project **SiapCPNS** tercatat di bawah ini.
 - **Mode Latih Soal Salah & Cetak Rapor PDF** (`src/lib/storage.ts`, `src/app/result/[sessionId]/page.tsx`, `src/app/globals.css`):
   - Menambahkan tombol **`Latih Soal Salah`** di halaman hasil untuk mengulang soal-soal yang belum optimal.
   - Menambahkan tombol **`Cetak / PDF`** lengkap dengan aturan `@media print`.
+- **Bookmark Soal Tersimpan & Simulasi Peringkat Nasional** (`src/lib/bookmark-store.ts`, `src/lib/ranking.ts`, `src/app/exam/[sessionId]/page.tsx`, `src/app/result/[sessionId]/page.tsx`, `src/app/page.tsx`):
+  - Menambahkan tombol **`Simpan / Bookmark`** pada halaman ujian dan pembahasan hasil, serta menu **`Soal Tersimpan`** di sidebar untuk melatih ulang soal yang disimpan.
+  - Menambahkan kartu **Simulasi Peringkat Nasional (Estimasi)** pada hasil Tryout SKD 110 soal (estimasi peringkat, persentil, dan selisih dari rata-rata).
 
 ### Changed
 - **Desain Ulang Halaman Beranda** (`src/app/page.tsx`, `src/app/layout.tsx`, `src/app/globals.css`):

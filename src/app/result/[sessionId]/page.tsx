@@ -28,9 +28,14 @@ import {
   TrophyOutlined,
   WarningOutlined,
   PrinterOutlined,
+  BookOutlined,
+  BookFilled,
+  RiseOutlined,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
+import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import { getAllManagedQuestions } from "@/lib/package-store";
+import { estimateNationalRank } from "@/lib/ranking";
 import { SUBTEST_COLORS, evaluateSession, formatTime } from "@/lib/scoring";
 import { createNewSession, createWrongReviewSession } from "@/lib/storage";
 import { useSession } from "@/lib/use-sessions";
@@ -47,6 +52,7 @@ export default function ResultPage() {
   const sessionId = params.sessionId;
 
   const { session, loading } = useSession(sessionId);
+  const bookmarkedIds = useBookmarkedIds();
   const [filter, setFilter] = useState<ReviewFilter>("all");
 
   const allQuestions = useMemo(() => getAllManagedQuestions(), []);
@@ -237,6 +243,61 @@ export default function ResultPage() {
           </Row>
         </Card>
 
+        {/* Simulasi Peringkat Nasional (untuk Tryout 110 Soal) */}
+        {evaluation.maxTotalScore === 550 && (() => {
+          const est = estimateNationalRank(evaluation.totalScore);
+          return (
+            <Card size="small" style={{ marginBottom: 20, borderRadius: 12 }}>
+              <Row gutter={[16, 12]} align="middle">
+                <Col xs={24} md={8}>
+                  <Space size={8}>
+                    <RiseOutlined style={{ color: "#28527a", fontSize: 18 }} />
+                    <div>
+                      <Text strong style={{ display: "block" }}>
+                        Simulasi Peringkat Nasional (Estimasi)
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        Dibandingkan dengan {est.totalParticipants.toLocaleString("id-ID")} peserta simulasi
+                      </Text>
+                    </div>
+                  </Space>
+                </Col>
+                <Col xs={8} md={5}>
+                  <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
+                    Estimasi Peringkat
+                  </Text>
+                  <Text strong className="tabular-nums" style={{ fontSize: 18, color: "#28527a" }}>
+                    #{est.rank.toLocaleString("id-ID")}
+                  </Text>
+                </Col>
+                <Col xs={8} md={5}>
+                  <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
+                    Persentil
+                  </Text>
+                  <Text strong className="tabular-nums" style={{ fontSize: 18 }}>
+                    Top {est.topPercentile}%
+                  </Text>
+                </Col>
+                <Col xs={8} md={6}>
+                  <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
+                    Selisih Rata-rata ({est.nationalAverage})
+                  </Text>
+                  <Text
+                    strong
+                    className="tabular-nums"
+                    style={{
+                      fontSize: 18,
+                      color: est.deltaFromAverage >= 0 ? "#047857" : "#b45309",
+                    }}
+                  >
+                    {est.deltaFromAverage >= 0 ? `+${est.deltaFromAverage}` : est.deltaFromAverage} poin
+                  </Text>
+                </Col>
+              </Row>
+            </Card>
+          );
+        })()}
+
         {/* Rincian Per Subtes */}
         <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
           {activeSubtests.map((subtest) => {
@@ -368,25 +429,47 @@ export default function ResultPage() {
 
             return (
               <Card key={q.id}>
-                <Space wrap style={{ marginBottom: 12 }}>
-                  <Text strong>Soal #{globalIndex + 1}</Text>
-                  <Tag color={SUBTEST_COLORS[q.subtest]}>{q.subtest}</Tag>
-                  <Tag>{q.topic}</Tag>
-                  {userScore === 5 ? (
-                    <Tag icon={<CheckCircleFilled />} color="success">
-                      Optimal (+5)
-                    </Tag>
-                  ) : userLabel ? (
-                    <Tag
-                      icon={q.subtest === "TKP" ? <WarningOutlined /> : <CloseCircleFilled />}
-                      color={q.subtest === "TKP" ? "warning" : "error"}
-                    >
-                      Poin Anda: +{userScore}
-                    </Tag>
-                  ) : (
-                    <Tag color="default">Tidak Dijawab (0)</Tag>
-                  )}
-                </Space>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    marginBottom: 12,
+                  }}
+                >
+                  <Space wrap>
+                    <Text strong>Soal #{globalIndex + 1}</Text>
+                    <Tag color={SUBTEST_COLORS[q.subtest]}>{q.subtest}</Tag>
+                    <Tag>{q.topic}</Tag>
+                    {userScore === 5 ? (
+                      <Tag icon={<CheckCircleFilled />} color="success">
+                        Optimal (+5)
+                      </Tag>
+                    ) : userLabel ? (
+                      <Tag
+                        icon={q.subtest === "TKP" ? <WarningOutlined /> : <CloseCircleFilled />}
+                        color={q.subtest === "TKP" ? "warning" : "error"}
+                      >
+                        Poin Anda: +{userScore}
+                      </Tag>
+                    ) : (
+                      <Tag color="default">Tidak Dijawab (0)</Tag>
+                    )}
+                  </Space>
+
+                  <Button
+                    className="no-print"
+                    size="small"
+                    type={bookmarkedIds.includes(q.id) ? "primary" : "default"}
+                    ghost={bookmarkedIds.includes(q.id)}
+                    icon={bookmarkedIds.includes(q.id) ? <BookFilled /> : <BookOutlined />}
+                    onClick={() => toggleBookmark(q.id)}
+                  >
+                    {bookmarkedIds.includes(q.id) ? "Tersimpan" : "Simpan"}
+                  </Button>
+                </div>
 
                 <Paragraph style={{ fontSize: 15, marginBottom: 12 }}>{q.prompt}</Paragraph>
 

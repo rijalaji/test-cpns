@@ -36,6 +36,7 @@ import {
   LineChartOutlined,
   LockOutlined,
   KeyOutlined,
+  BookOutlined,
 } from "@ant-design/icons";
 import { ProgressAnalytics } from "@/components/ProgressAnalytics";
 import {
@@ -43,6 +44,7 @@ import {
   redeemVoucherCode,
   useAccessState,
 } from "@/lib/access-store";
+import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import {
   getAllManagedQuestions,
   useManagedPackages,
@@ -51,17 +53,28 @@ import { useUserProfile } from "@/lib/profile-store";
 import { countPackageSubtests } from "@/lib/packages";
 import {
   OFFICIAL_SKD_CONFIG,
+  SUBTEST_COLORS,
   evaluateSession,
   formatTime,
 } from "@/lib/scoring";
-import { createNewSession, deleteSession } from "@/lib/storage";
+import {
+  createBookmarkReviewSession,
+  createNewSession,
+  deleteSession,
+} from "@/lib/storage";
 import { useSessions } from "@/lib/use-sessions";
 import { QuestionPackage, Subtest } from "@/types/exam";
 
 const { Header, Content } = Layout;
 const { Title, Text } = Typography;
 
-type NavSection = "tryout" | "subtest" | "drilling" | "analytics" | "history";
+type NavSection =
+  | "tryout"
+  | "subtest"
+  | "drilling"
+  | "bookmarks"
+  | "analytics"
+  | "history";
 type PackageFilter = "all" | "complete" | "partial";
 type SubtestFilter = "ALL" | Subtest;
 
@@ -73,6 +86,7 @@ const NAV_ITEMS: Array<{
   { key: "tryout", label: "Tryout SKD", icon: <FileTextOutlined /> },
   { key: "subtest", label: "Latihan Subtes", icon: <AppstoreOutlined /> },
   { key: "drilling", label: "Drilling Topik", icon: <BulbOutlined /> },
+  { key: "bookmarks", label: "Soal Tersimpan", icon: <BookOutlined /> },
   { key: "analytics", label: "Progres & Analitik", icon: <LineChartOutlined /> },
   { key: "history", label: "Riwayat & Evaluasi", icon: <HistoryOutlined /> },
 ];
@@ -108,6 +122,14 @@ export default function DashboardPage() {
   const managedPackages = useManagedPackages();
   const profile = useUserProfile();
   const accessState = useAccessState();
+  const bookmarkedIds = useBookmarkedIds();
+
+  const bookmarkedQuestions = useMemo(() => {
+    const map = new Map(getAllManagedQuestions().map((q) => [q.id, q]));
+    return bookmarkedIds
+      .map((id) => map.get(id))
+      .filter((q): q is NonNullable<typeof q> => Boolean(q));
+  }, [bookmarkedIds]);
   const [voucherModalOpen, setVoucherModalOpen] = useState(false);
   const [voucherInput, setVoucherInput] = useState("");
 
@@ -869,7 +891,97 @@ export default function DashboardPage() {
           )}
 
           {/* =============================================================== */}
-          {/* VIEW 4: PROGRES & ANALITIK KELEMAHAN                            */}
+          {/* VIEW 4: SOAL TERSIMPAN (BOOKMARK)                               */}
+          {/* =============================================================== */}
+          {activeNav === "bookmarks" && (
+            <>
+              <section className="category-hero">
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 16,
+                  }}
+                >
+                  <div>
+                    <Title level={3} style={{ color: "#ffffff", marginBlock: "0 6px" }}>
+                      Soal Tersimpan ({bookmarkedQuestions.length})
+                    </Title>
+                    <Text style={{ color: "rgba(255, 255, 255, 0.86)", fontSize: 13 }}>
+                      Kumpulan soal sulit atau favorit yang Anda simpan saat simulasi maupun
+                      pembahasan.
+                    </Text>
+                  </div>
+
+                  {bookmarkedQuestions.length > 0 && (
+                    <Button
+                      type="default"
+                      shape="round"
+                      icon={<PlayCircleOutlined />}
+                      onClick={() => {
+                        const s = createBookmarkReviewSession(
+                          bookmarkedQuestions.map((q) => q.id)
+                        );
+                        router.push(`/exam/${s.id}`);
+                      }}
+                      style={{ fontWeight: 600, color: "#1e4063" }}
+                    >
+                      Latih Semua ({bookmarkedQuestions.length})
+                    </Button>
+                  )}
+                </div>
+              </section>
+
+              {bookmarkedQuestions.length === 0 ? (
+                <div
+                  className="list-row-card"
+                  style={{ justifyContent: "center", paddingBlock: 40 }}
+                >
+                  <Empty description="Belum ada soal yang disimpan. Klik tombol Simpan pada soal saat ujian atau pembahasan." />
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {bookmarkedQuestions.map((q) => (
+                    <div key={q.id} className="list-row-card">
+                      <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                        <Space size={8} style={{ marginBottom: 4 }}>
+                          <Tag color={SUBTEST_COLORS[q.subtest]} style={{ margin: 0 }}>
+                            {q.subtest}
+                          </Tag>
+                          <Text strong style={{ fontSize: 13 }}>
+                            {q.topic}
+                          </Text>
+                          <Tag style={{ margin: 0 }}>{q.difficulty}</Tag>
+                        </Space>
+                        <Text
+                          type="secondary"
+                          ellipsis={{ tooltip: q.prompt }}
+                          style={{ display: "block", fontSize: 13 }}
+                        >
+                          {q.prompt}
+                        </Text>
+                      </div>
+
+                      <Button
+                        size="small"
+                        danger
+                        type="text"
+                        icon={<DeleteOutlined />}
+                        onClick={() => toggleBookmark(q.id)}
+                      >
+                        Hapus
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* =============================================================== */}
+          {/* VIEW 5: PROGRES & ANALITIK KELEMAHAN                            */}
           {/* =============================================================== */}
           {activeNav === "analytics" && (
             <>

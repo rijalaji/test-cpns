@@ -35,8 +35,11 @@ import {
   EyeInvisibleOutlined,
   FullscreenOutlined,
   FullscreenExitOutlined,
+  BookOutlined,
+  BookFilled,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
+import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import { getAllManagedQuestions } from "@/lib/package-store";
 import { SUBTEST_COLORS, formatTime } from "@/lib/scoring";
 import { getSessionById, saveSession } from "@/lib/storage";
@@ -53,6 +56,7 @@ export default function ExamPage() {
   const sessionId = params.sessionId;
 
   const { session, loading } = useSession(sessionId);
+  const bookmarkedIds = useBookmarkedIds();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navFilter, setNavFilter] = useState<"all" | "unanswered" | "flagged">("all");
   const [hideTimer, setHideTimer] = useState(false);
@@ -532,11 +536,36 @@ export default function ExamPage() {
                   </Tag>
                 </Space>
 
-                {isFlagged && (
-                  <Tag icon={<FlagFilled />} color="warning">
-                    Ditandai Ragu-ragu
-                  </Tag>
-                )}
+                <Space size={8}>
+                  {isFlagged && (
+                    <Tag icon={<FlagFilled />} color="warning" style={{ margin: 0 }}>
+                      Ditandai Ragu-ragu
+                    </Tag>
+                  )}
+                  <Tooltip
+                    title={
+                      bookmarkedIds.includes(currentQuestion.id)
+                        ? "Hapus dari Soal Tersimpan"
+                        : "Simpan soal ini (Bookmark)"
+                    }
+                  >
+                    <Button
+                      size="small"
+                      type={bookmarkedIds.includes(currentQuestion.id) ? "primary" : "default"}
+                      ghost={bookmarkedIds.includes(currentQuestion.id)}
+                      icon={
+                        bookmarkedIds.includes(currentQuestion.id) ? (
+                          <BookFilled />
+                        ) : (
+                          <BookOutlined />
+                        )
+                      }
+                      onClick={() => toggleBookmark(currentQuestion.id)}
+                    >
+                      {bookmarkedIds.includes(currentQuestion.id) ? "Tersimpan" : "Simpan"}
+                    </Button>
+                  </Tooltip>
+                </Space>
               </div>
 
               <Paragraph style={{ fontSize: 16, lineHeight: 1.7, marginBottom: 20 }}>
