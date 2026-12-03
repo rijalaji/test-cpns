@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "better-layout": {
+      "commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
+      "computedHash": "1c413249d35f92934698279de5de3759ed1a5ec9b8c02f96a972fb0ecb83a95f",
+      "skillPath": "skills/better-layout/SKILL.md",
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

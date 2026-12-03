@@ -18,6 +18,8 @@ import {
   Collapse,
   Spin,
   Result,
+  Segmented,
+  Tooltip,
 } from "antd";
 import {
   ClockCircleOutlined,
@@ -29,9 +31,13 @@ import {
   AppstoreOutlined,
   HomeOutlined,
   BulbOutlined,
+  EyeOutlined,
+  EyeInvisibleOutlined,
+  FullscreenOutlined,
+  FullscreenExitOutlined,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
-import { QUESTIONS } from "@/data/questions";
+import { getAllManagedQuestions } from "@/lib/package-store";
 import { SUBTEST_COLORS, formatTime } from "@/lib/scoring";
 import { getSessionById, saveSession } from "@/lib/storage";
 import { useSession } from "@/lib/use-sessions";
@@ -48,9 +54,32 @@ export default function ExamPage() {
 
   const { session, loading } = useSession(sessionId);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [navFilter, setNavFilter] = useState<"all" | "unanswered" | "flagged">("all");
+  const [hideTimer, setHideTimer] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Ignore if browser blocks fullscreen
+    }
+  };
 
   const questionMap = useMemo(
-    () => new Map<string, Question>(QUESTIONS.map((q) => [q.id, q])),
+    () => new Map<string, Question>(getAllManagedQuestions().map((q) => [q.id, q])),
     []
   );
 
@@ -111,11 +140,88 @@ export default function ExamPage() {
     return () => clearInterval(interval);
   }, [isTimedActive, sessionId, router]);
 
-  const updateAndSave = (updater: (prev: ExamSession) => ExamSession) => {
-    const current = getSessionById(sessionId);
-    if (!current) return;
-    saveSession(updater(current));
-  };
+  const updateAndSave = useCallback(
+    (updater: (prev: ExamSession) => ExamSession) => {
+      const current = getSessionById(sessionId);
+      if (!current) return;
+      saveSession(updater(current));
+    },
+    [sessionId]
+  );
+
+  // Keyboard shortcuts for CAT-like desktop speed: A-E / 1-5, ArrowLeft/Right, R
+  useEffect(() => {
+    if (!session || session.status === "completed" || sessionQuestions.length === 0) {
+      return;
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const activeQ = sessionQuestions[session.currentIndex] ?? sessionQuestions[0];
+      const key = e.key.toLowerCase();
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        const prevIdx = Math.max(0, session.currentIndex - 1);
+        updateAndSave((prev) => ({ ...prev, currentIndex: prevIdx }));
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        const nextIdx = Math.min(sessionQuestions.length - 1, session.currentIndex + 1);
+        updateAndSave((prev) => ({ ...prev, currentIndex: nextIdx }));
+        return;
+      }
+      if (key === "r" || key === "f") {
+        e.preventDefault();
+        updateAndSave((prev) => {
+          const exists = prev.flaggedIds.includes(activeQ.id);
+          return {
+            ...prev,
+            flaggedIds: exists
+              ? prev.flaggedIds.filter((id) => id !== activeQ.id)
+              : [...prev.flaggedIds, activeQ.id],
+          };
+        });
+        return;
+      }
+
+      const optionMap: Record<string, OptionLabel> = {
+        a: "A",
+        b: "B",
+        c: "C",
+        d: "D",
+        e: "E",
+        "1": "A",
+        "2": "B",
+        "3": "C",
+        "4": "D",
+        "5": "E",
+      };
+      const chosen = optionMap[key];
+      if (chosen && activeQ.options.some((o) => o.label === chosen)) {
+        e.preventDefault();
+        updateAndSave((prev) => ({
+          ...prev,
+          answers: { ...prev.answers, [activeQ.id]: chosen },
+        }));
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [session, sessionQuestions, updateAndSave]);
 
   if (loading) {
     return (
@@ -206,67 +312,102 @@ export default function ExamPage() {
     });
   };
 
-  const renderNumberGrid = () => (
-    <div>
-      <Space wrap size={[6, 6]} style={{ marginBottom: 16 }}>
-        <Tag color="green">Dijawab: {answeredCount}</Tag>
-        <Tag color="gold">Ragu: {flaggedCount}</Tag>
-        <Tag>Kosong: {unansweredCount}</Tag>
-      </Space>
+  const renderNumberGrid = () => {
+    const filteredItems = sessionQuestions
+      .map((q, idx) => ({ q, idx }))
+      .filter(({ q }) => {
+        if (navFilter === "unanswered") return !session.answers[q.id];
+        if (navFilter === "flagged") return session.flaggedIds.includes(q.id);
+        return true;
+      });
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(5, 1fr)",
-          gap: 8,
-        }}
-      >
-        {sessionQuestions.map((q, idx) => {
-          const isCurrent = idx === session.currentIndex;
-          const isQAnswered = Boolean(session.answers[q.id]);
-          const isQFlagged = session.flaggedIds.includes(q.id);
+    return (
+      <div>
+        <Space wrap size={[6, 6]} style={{ marginBottom: 12 }}>
+          <Tag color="green" className="tabular-nums">Dijawab: {answeredCount}</Tag>
+          <Tag color="gold" className="tabular-nums">Ragu: {flaggedCount}</Tag>
+          <Tag className="tabular-nums">Kosong: {unansweredCount}</Tag>
+        </Space>
 
-          let bg = "#ffffff";
-          let borderColor = "#d9d9d9";
-          let color = "#1f2937";
+        <Segmented
+          block
+          size="small"
+          value={navFilter}
+          onChange={(val) => setNavFilter(val as "all" | "unanswered" | "flagged")}
+          style={{ marginBottom: 14 }}
+          options={[
+            { label: "Semua", value: "all" },
+            { label: `Belum (${unansweredCount})`, value: "unanswered" },
+            { label: `Ragu (${flaggedCount})`, value: "flagged" },
+          ]}
+        />
 
-          if (isQFlagged) {
-            bg = "#fffbe6";
-            borderColor = "#faad14";
-            color = "#ad6800";
-          } else if (isQAnswered) {
-            bg = "#f6ffed";
-            borderColor = "#52c41a";
-            color = "#237804";
-          }
+        {filteredItems.length === 0 ? (
+          <Text type="secondary" style={{ display: "block", textAlign: "center", padding: "16px 0", fontSize: 13 }}>
+            Tidak ada soal pada filter ini.
+          </Text>
+        ) : (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(5, 1fr)",
+              gap: 8,
+              maxHeight: 380,
+              overflowY: "auto",
+              paddingRight: 2,
+            }}
+          >
+            {filteredItems.map(({ q, idx }) => {
+              const isCurrent = idx === session.currentIndex;
+              const isQAnswered = Boolean(session.answers[q.id]);
+              const isQFlagged = session.flaggedIds.includes(q.id);
 
-          if (isCurrent) {
-            borderColor = "#1677ff";
-          }
+              let bg = "#ffffff";
+              let borderColor = "#d9d9d9";
+              let color = "#1f2937";
 
-          return (
-            <Button
-              key={q.id}
-              onClick={() => handleGoTo(idx)}
-              style={{
-                backgroundColor: bg,
-                borderColor,
-                borderWidth: isCurrent ? 2 : 1,
-                color,
-                fontWeight: isCurrent ? 700 : 500,
-                padding: 0,
-                height: 38,
-              }}
-            >
-              {idx + 1}
-            </Button>
-          );
-        })}
+              if (isQFlagged) {
+                bg = "#fffbe6";
+                borderColor = "#faad14";
+                color = "#ad6800";
+              } else if (isQAnswered) {
+                bg = "#f6ffed";
+                borderColor = "#52c41a";
+                color = "#237804";
+              }
+
+              if (isCurrent) {
+                borderColor = "#1677ff";
+              }
+
+              return (
+                <Button
+                  key={q.id}
+                  onClick={() => handleGoTo(idx)}
+                  className="tabular-nums"
+                  style={{
+                    backgroundColor: bg,
+                    borderColor,
+                    borderWidth: isCurrent ? 2 : 1,
+                    color,
+                    fontWeight: isCurrent ? 700 : 500,
+                    padding: 0,
+                    height: 38,
+                  }}
+                >
+                  {idx + 1}
+                </Button>
+              );
+            })}
+          </div>
+        )}
       </div>
-    </div>
-  );
+    );
+  };
 
-  const isLowTime = session.durationSeconds > 0 && session.remainingSeconds <= 60;
+  const isCriticalTime = session.durationSeconds > 0 && session.remainingSeconds <= 120;
+  const isWarningTime = session.durationSeconds > 0 && session.remainingSeconds <= 600;
+  const timerColor = isCriticalTime ? "error" : isWarningTime ? "warning" : "processing";
 
   return (
     <Layout style={{ minHeight: "100vh", background: "#f5f7fa" }}>
@@ -299,18 +440,41 @@ export default function ExamPage() {
 
         <Space size="small">
           {session.durationSeconds > 0 ? (
-            <Tag
-              icon={<ClockCircleOutlined />}
-              color={isLowTime ? "error" : "processing"}
-              style={{ fontSize: 14, padding: "4px 10px", margin: 0, fontWeight: 600 }}
-            >
-              {formatTime(session.remainingSeconds)}
-            </Tag>
+            <Space size={4}>
+              <Tag
+                icon={<ClockCircleOutlined />}
+                color={timerColor}
+                className="tabular-nums"
+                style={{ fontSize: 14, padding: "4px 10px", margin: 0, fontWeight: 600 }}
+              >
+                {hideTimer && !isCriticalTime
+                  ? "Tersembunyi"
+                  : formatTime(session.remainingSeconds)}
+              </Tag>
+              <Tooltip title={hideTimer ? "Tampilkan Timer" : "Sembunyikan Timer"}>
+                <Button
+                  size="small"
+                  type="text"
+                  aria-label={hideTimer ? "Tampilkan Timer" : "Sembunyikan Timer"}
+                  icon={hideTimer ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                  onClick={() => setHideTimer((v) => !v)}
+                />
+              </Tooltip>
+            </Space>
           ) : (
             <Tag color="default" style={{ margin: 0 }}>
               Mode Santai
             </Tag>
           )}
+
+          <Tooltip title={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh (Fullscreen)"}>
+            <Button
+              size="small"
+              icon={isFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+              aria-label={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh"}
+              onClick={toggleFullscreen}
+            />
+          </Tooltip>
 
           <Button
             icon={<AppstoreOutlined />}
@@ -525,6 +689,11 @@ export default function ExamPage() {
                 </Space>
               </div>
 
+              <Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 12 }}>
+                Pintasan keyboard: <Text code>A–E</Text> / <Text code>1–5</Text> pilih jawaban ·{" "}
+                <Text code>←</Text> <Text code>→</Text> pindah soal · <Text code>R</Text> ragu-ragu
+              </Text>
+
               {/* Fitur Bedah Soal Cepat khusus Mode Latihan Santai */}
               {session.mode !== "tryout_cat" && (
                 <div style={{ marginTop: 20 }}>
@@ -564,7 +733,11 @@ export default function ExamPage() {
 
           {/* Sidebar Navigasi Nomor (Desktop) */}
           <Col xs={0} lg={7}>
-            <Card title={`Navigasi Soal (${sessionQuestions.length})`} size="small">
+            <Card
+              title={`Navigasi Soal (${sessionQuestions.length})`}
+              size="small"
+              style={{ position: "sticky", top: 76 }}
+            >
               {renderNumberGrid()}
               <Button
                 type="primary"

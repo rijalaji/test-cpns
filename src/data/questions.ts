@@ -1,6 +1,7 @@
 import { Question, QuestionPackage } from "@/types/exam";
 import { PAKET_28 } from "@/data/paket-28";
 import { PAKET_B_TAMBAHAN } from "@/data/paket-b-tambahan";
+import { PAKET_C_QUESTIONS } from "@/data/paket-c";
 import { buildQuestionPackages } from "@/lib/packages";
 import {
   analogyOptionSvg,
@@ -1612,6 +1613,13 @@ export const QUESTION_PACKAGES: QuestionPackage[] = buildQuestionPackages([
     description:
       "Simulasi Tryout SKD lengkap dengan kombinasi Figural SVG & soal terkurasi arsip PDF (30 TWK, 35 TIU, 45 TKP • 110 soal).",
     questions: PAKET_B_QUESTIONS,
+  },
+  {
+    id: "paket-c",
+    name: "Paket C",
+    description:
+      "Latihan soal SKD terkurasi dengan komposisi proporsional (8 TWK, 10 TIU, 12 TKP • 30 soal).",
+    questions: PAKET_C_QUESTIONS,
   },
 ]);
 

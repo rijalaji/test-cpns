@@ -1,5 +1,8 @@
-import { ExamMode, ExamSession, Subtest } from "@/types/exam";
-import { getPackageById } from "@/data/questions";
+import { ExamMode, ExamSession, Question, Subtest } from "@/types/exam";
+import {
+  getAllManagedQuestions,
+  getManagedPackageById,
+} from "@/lib/package-store";
 import { OFFICIAL_SKD_CONFIG } from "@/lib/scoring";
 
 const STORAGE_KEY = "cpns_cat_sessions_v1";
@@ -102,18 +105,62 @@ export function deleteSession(id: string): void {
   commitSessions(sessions);
 }
 
+export function clearAllSessions(): void {
+  if (!isBrowser()) return;
+  commitSessions([]);
+}
+
+function topUpToFullSkd(baseQuestions: Question[]): Question[] {
+  const quotas: Record<Subtest, number> = {
+    TWK: OFFICIAL_SKD_CONFIG.TWK.count,
+    TIU: OFFICIAL_SKD_CONFIG.TIU.count,
+    TKP: OFFICIAL_SKD_CONFIG.TKP.count,
+  };
+  const usedIds = new Set(baseQuestions.map((q) => q.id));
+  const result: Question[] = [...baseQuestions];
+
+  const allQuestions = getAllManagedQuestions();
+  for (const subtest of ["TWK", "TIU", "TKP"] as Subtest[]) {
+    let count = result.filter((q) => q.subtest === subtest).length;
+    if (count >= quotas[subtest]) continue;
+    for (const candidate of allQuestions) {
+      if (candidate.subtest === subtest && !usedIds.has(candidate.id)) {
+        result.push(candidate);
+        usedIds.add(candidate.id);
+        count += 1;
+        if (count >= quotas[subtest]) break;
+      }
+    }
+  }
+
+  const order: Record<Subtest, number> = { TWK: 0, TIU: 1, TKP: 2 };
+  return result.sort((a, b) => order[a.subtest] - order[b.subtest]);
+}
+
 export function createNewSession(params: {
   mode: ExamMode;
   packageId?: string;
   subtestFilter?: Subtest;
   topicFilter?: string;
   timed?: boolean;
+  completeToSkd?: boolean;
 }): ExamSession {
-  const pkg = getPackageById(params.packageId);
+  const pkg = getManagedPackageById(params.packageId);
   let selected = pkg.questions;
   let title = `Simulasi Tryout SKD CAT (${pkg.name})`;
+  let isFullSkdRun =
+    pkg.questions.filter((q) => q.subtest === "TWK").length ===
+      OFFICIAL_SKD_CONFIG.TWK.count &&
+    pkg.questions.filter((q) => q.subtest === "TIU").length ===
+      OFFICIAL_SKD_CONFIG.TIU.count &&
+    pkg.questions.filter((q) => q.subtest === "TKP").length ===
+      OFFICIAL_SKD_CONFIG.TKP.count;
 
-  if (params.mode === "practice_subtest" && params.subtestFilter) {
+  if (params.mode === "tryout_cat" && params.completeToSkd && !pkg.isCompleteSkd) {
+    selected = topUpToFullSkd(pkg.questions);
+    title = `Simulasi Tryout SKD Lengkap (${pkg.name} + Bank Soal)`;
+    isFullSkdRun = true;
+  } else if (params.mode === "practice_subtest" && params.subtestFilter) {
     selected = pkg.questions.filter((q) => q.subtest === params.subtestFilter);
     title = `Latihan Subtes ${params.subtestFilter} (${pkg.name})`;
   } else if (params.mode === "practice_topic" && params.topicFilter) {
@@ -125,7 +172,7 @@ export function createNewSession(params: {
   const isTimed = params.timed ?? params.mode === "tryout_cat";
   const durationSeconds = !isTimed
     ? 0
-    : params.mode === "tryout_cat" && pkg.isCompleteSkd
+    : params.mode === "tryout_cat" && isFullSkdRun
     ? OFFICIAL_SKD_CONFIG.DURATION_MINUTES * 60
     : selected.length * 55;
 

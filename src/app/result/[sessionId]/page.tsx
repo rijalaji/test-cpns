@@ -29,7 +29,7 @@ import {
   WarningOutlined,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
-import { QUESTIONS } from "@/data/questions";
+import { getAllManagedQuestions } from "@/lib/package-store";
 import { SUBTEST_COLORS, evaluateSession, formatTime } from "@/lib/scoring";
 import { createNewSession } from "@/lib/storage";
 import { useSession } from "@/lib/use-sessions";
@@ -48,9 +48,11 @@ export default function ResultPage() {
   const { session, loading } = useSession(sessionId);
   const [filter, setFilter] = useState<ReviewFilter>("all");
 
+  const allQuestions = useMemo(() => getAllManagedQuestions(), []);
+
   const questionMap = useMemo(
-    () => new Map<string, Question>(QUESTIONS.map((q) => [q.id, q])),
-    []
+    () => new Map<string, Question>(allQuestions.map((q) => [q.id, q])),
+    [allQuestions]
   );
 
   const sessionQuestions = useMemo(() => {
@@ -62,8 +64,8 @@ export default function ResultPage() {
 
   const evaluation = useMemo(() => {
     if (!session) return null;
-    return evaluateSession(session, QUESTIONS);
-  }, [session]);
+    return evaluateSession(session, allQuestions);
+  }, [session, allQuestions]);
 
   const filteredQuestions = useMemo(() => {
     if (!session) return [];
@@ -212,7 +214,21 @@ export default function ResultPage() {
                     style={{ width: "100%", justifyContent: "space-between", marginBottom: 8 }}
                   >
                     <Tag color={SUBTEST_COLORS[subtest]}>{subtest}</Tag>
-                    <Tag color={item.passed ? "success" : "error"}>
+                    <Tag
+                      color={item.passed ? undefined : "error"}
+                      style={
+                        item.passed
+                          ? {
+                              backgroundColor: "#ecfdf5",
+                              borderColor: "#a7f3d0",
+                              color: "#047857",
+                              borderRadius: 999,
+                              fontWeight: 600,
+                              paddingInline: 10,
+                            }
+                          : { borderRadius: 999, fontWeight: 600, paddingInline: 10 }
+                      }
+                    >
                       {item.passed ? "Lulus PG" : "Di bawah PG"}
                     </Tag>
                   </Space>
