@@ -30,15 +30,16 @@ export default function RootLayout({
             locale={idID}
             theme={{
               token: {
-                colorPrimary: "#1d4ed8",
-                colorInfo: "#1d4ed8",
+                colorPrimary: "#1b3f68",
+                colorInfo: "#2563eb",
                 colorSuccess: "#16a34a",
-                colorWarning: "#b45309",
-                colorError: "#b91c1c",
+                colorWarning: "#d97706",
+                colorError: "#dc2626",
                 colorTextBase: "#0f172a",
-                colorBgLayout: "#f8fafc",
+                colorTextSecondary: "#475569",
+                colorBgLayout: "#f1f5f9",
                 colorBgContainer: "#ffffff",
-                colorBorderSecondary: "#e2e8f0",
+                colorBorderSecondary: "#dbe2ea",
                 borderRadius: 10,
                 fontFamily: `${jakartaSans.style.fontFamily}, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`,
               },

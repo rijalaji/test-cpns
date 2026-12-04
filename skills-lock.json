@@ -1,10 +1,52 @@
 {
   "skills": {
+    "ai-interface-reviewer": {
+      "commit": "8f14fb5f5ee96a00f5b92c69699008b73fe478f5",
+      "computedHash": "64aba1c3888b6d36c81d641466654acf3f47cad5ed3250a021ef2a2deb0ba53c",
+      "skillPath": "ai-interface-reviewer/SKILL.md",
+      "source": "uxuiprinciples/agent-skills",
+      "sourceType": "github"
+    },
     "better-layout": {
       "commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
       "computedHash": "1c413249d35f92934698279de5de3759ed1a5ec9b8c02f96a972fb0ecb83a95f",
       "skillPath": "skills/better-layout/SKILL.md",
       "source": "jakubkrehel/skills",
+      "sourceType": "github"
+    },
+    "flow-checker": {
+      "commit": "8f14fb5f5ee96a00f5b92c69699008b73fe478f5",
+      "computedHash": "6eebeb85e0df3376ff104dff6d8ccc9b75e03110b4f2e9752c48158398a00bfd",
+      "skillPath": "flow-checker/SKILL.md",
+      "source": "uxuiprinciples/agent-skills",
+      "sourceType": "github"
+    },
+    "interface-auditor": {
+      "commit": "8f14fb5f5ee96a00f5b92c69699008b73fe478f5",
+      "computedHash": "f5d69830b4e2352949513c688865f19425a9b3737e0504112222bddbfa57cfea",
+      "skillPath": "interface-auditor/SKILL.md",
+      "source": "uxuiprinciples/agent-skills",
+      "sourceType": "github"
+    },
+    "ryux": {
+      "commit": "87eb56a3b9ff7031d62ec61bf701b1ef8a7c202a",
+      "computedHash": "48b4cbf23d02ecee2a9a85fc9e1816e9ac36137117d1d37885d69d47edd580cc",
+      "skillPath": "skills/ryux/SKILL.md",
+      "source": "ryuxdsgn/design-intelligence",
+      "sourceType": "github"
+    },
+    "uxui-evaluator": {
+      "commit": "8f14fb5f5ee96a00f5b92c69699008b73fe478f5",
+      "computedHash": "bc7023af2b09b68535c99b3de6675e9f30c3e73f0d274609e164f184c73c8dbc",
+      "skillPath": "uxui-evaluator/SKILL.md",
+      "source": "uxuiprinciples/agent-skills",
+      "sourceType": "github"
+    },
+    "vibe-coding-advisor": {
+      "commit": "8f14fb5f5ee96a00f5b92c69699008b73fe478f5",
+      "computedHash": "98a4a0968325d3a8007a42c63c4bd2a802dc2e1380aefb16c4914707880015d1",
+      "skillPath": "vibe-coding-advisor/SKILL.md",
+      "source": "uxuiprinciples/agent-skills",
       "sourceType": "github"
     }
   },

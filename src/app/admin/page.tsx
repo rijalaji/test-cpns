@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   App as AntdApp,
@@ -20,6 +20,7 @@ import {
   Popconfirm,
   InputNumber,
   Empty,
+  Spin,
 } from "antd";
 import {
   ArrowLeftOutlined,
@@ -32,6 +33,11 @@ import {
   SearchOutlined,
   KeyOutlined,
   LockOutlined,
+  FilePdfOutlined,
+  ThunderboltOutlined,
+  UploadOutlined,
+  FileTextOutlined,
+  CheckCircleOutlined,
 } from "@ant-design/icons";
 import {
   addVoucherCode,
@@ -42,6 +48,7 @@ import {
 import { countPackageSubtests } from "@/lib/packages";
 import {
   addQuestionToPackage,
+  addQuestionsToPackage,
   copyQuestionsToPackage,
   createCustomPackage,
   deleteCustomPackage,
@@ -51,6 +58,11 @@ import {
   updatePackageMeta,
   useManagedPackages,
 } from "@/lib/package-store";
+import {
+  AI_PDF_FORMAT_PROMPT,
+  generateStandardQuestions,
+  parseQuestionsFromText,
+} from "@/lib/question-importer";
 import { SUBTEST_COLORS } from "@/lib/scoring";
 import { OptionLabel, Question, QuestionOption, Subtest } from "@/types/exam";
 
@@ -59,6 +71,26 @@ const { Title, Text } = Typography;
 const { TextArea } = Input;
 
 const OPTION_LABELS: OptionLabel[] = ["A", "B", "C", "D", "E"];
+
+const PACKAGE_DESCRIPTION_TEMPLATES = {
+  skdFull:
+    "Simulasi Tryout SKD lengkap standar CAT BKN (30 TWK, 35 TIU, 45 TKP • 110 soal).",
+  skdArchive:
+    "Simulasi Tryout SKD lengkap dengan kombinasi soal terkurasi arsip PDF (30 TWK, 35 TIU, 45 TKP • 110 soal).",
+  skdCompact:
+    "Latihan soal SKD terkurasi dengan komposisi proporsional (8 TWK, 10 TIU, 12 TKP • 30 soal).",
+} as const;
+
+function getNextPackageTemplateName(existingNames: string[]): string {
+  const normalized = new Set(existingNames.map((n) => n.trim().toLowerCase()));
+  for (let i = 0; i < 26; i++) {
+    const candidate = `Paket ${String.fromCharCode(65 + i)}`;
+    if (!normalized.has(candidate.toLowerCase())) {
+      return candidate;
+    }
+  }
+  return `Paket ${existingNames.length + 1}`;
+}
 
 export default function AdminPage() {
   const router = useRouter();
@@ -89,6 +121,25 @@ export default function AdminPage() {
   const [copyModalOpen, setCopyModalOpen] = useState(false);
   const [copySelectedIds, setCopySelectedIds] = useState<string[]>([]);
   const [copySearch, setCopySearch] = useState("");
+
+  // Import PDF / Teks modal state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [archivePdfs, setArchivePdfs] = useState<string[]>([]);
+  const [selectedArchivePdf, setSelectedArchivePdf] = useState<string | undefined>(
+    undefined
+  );
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [rawImportText, setRawImportText] = useState("");
+  const [importSourceLabel, setImportSourceLabel] = useState("");
+  const [importDefaultSubtest, setImportDefaultSubtest] = useState<Subtest>("TWK");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-Generate modal state
+  const [generateModalOpen, setGenerateModalOpen] = useState(false);
+  const [genTwkCount, setGenTwkCount] = useState(30);
+  const [genTiuCount, setGenTiuCount] = useState(35);
+  const [genTkpCount, setGenTkpCount] = useState(45);
+  const [generatedPreview, setGeneratedPreview] = useState<Question[]>([]);
 
   const activePackage = useMemo(
     () => packages.find((p) => p.id === selectedPkgId) ?? packages[0],
@@ -127,7 +178,10 @@ export default function AdminPage() {
 
   const openCreatePkgModal = () => {
     setEditingPkgId(null);
-    pkgForm.resetFields();
+    pkgForm.setFieldsValue({
+      name: getNextPackageTemplateName(packages.map((p) => p.name)),
+      description: PACKAGE_DESCRIPTION_TEMPLATES.skdFull,
+    });
     setPkgModalOpen(true);
   };
 
@@ -194,6 +248,157 @@ export default function AdminPage() {
     message.success(`${picked.length} soal disalin ke ${activePackage.name}`);
     setCopySelectedIds([]);
     setCopyModalOpen(false);
+  };
+
+  useEffect(() => {
+    if (!importModalOpen || archivePdfs.length > 0) return;
+    fetch("/api/archive-pdfs")
+      .then((res) => res.json())
+      .then((data: { files?: string[] }) => {
+        if (Array.isArray(data.files)) {
+          setArchivePdfs(data.files);
+        }
+      })
+      .catch(() => {
+        // Silent fallback if archive folder is unavailable
+      });
+  }, [importModalOpen, archivePdfs.length]);
+
+  const parsedImport = useMemo(() => {
+    if (!rawImportText.trim()) return null;
+    return parseQuestionsFromText(rawImportText, importDefaultSubtest);
+  }, [rawImportText, importDefaultSubtest]);
+
+  const parsedCounts = useMemo(() => {
+    const counts: Record<Subtest, number> = { TWK: 0, TIU: 0, TKP: 0 };
+    if (!parsedImport) return counts;
+    for (const q of parsedImport.questions) {
+      counts[q.subtest] += 1;
+    }
+    return counts;
+  }, [parsedImport]);
+
+  const generatedCounts = useMemo(() => {
+    const counts: Record<Subtest, number> = { TWK: 0, TIU: 0, TKP: 0 };
+    for (const q of generatedPreview) {
+      counts[q.subtest] += 1;
+    }
+    return counts;
+  }, [generatedPreview]);
+
+  const handleUploadPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPdfLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/parse-pdf", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await res.json()) as {
+        sourceName?: string;
+        totalPages?: number;
+        text?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.text) {
+        throw new Error(data.error || "Gagal membaca file PDF");
+      }
+      setSelectedArchivePdf(undefined);
+      setRawImportText(data.text);
+      setImportSourceLabel(`${data.sourceName} (${data.totalPages} halaman)`);
+      message.success(`PDF berhasil diekstrak (${data.totalPages} halaman)`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal membaca file PDF";
+      message.error(msg);
+    } finally {
+      setPdfLoading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleLoadArchivePdf = async (filename: string) => {
+    setSelectedArchivePdf(filename);
+    setPdfLoading(true);
+    try {
+      const res = await fetch("/api/parse-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archiveFilename: filename }),
+      });
+      const data = (await res.json()) as {
+        sourceName?: string;
+        totalPages?: number;
+        text?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.text) {
+        throw new Error(data.error || "Gagal membaca arsip PDF");
+      }
+      setRawImportText(data.text);
+      setImportSourceLabel(`${data.sourceName} (${data.totalPages} halaman)`);
+      message.success(`Arsip ${filename} diekstrak (${data.totalPages} halaman)`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal membaca arsip PDF";
+      message.error(msg);
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
+  const handleConfirmImport = () => {
+    if (!activePackage || !parsedImport || parsedImport.questions.length === 0) {
+      message.warning("Belum ada soal valid yang siap diimpor");
+      return;
+    }
+    addQuestionsToPackage(activePackage.id, parsedImport.questions);
+    message.success(
+      `${parsedImport.questions.length} soal berhasil ditambahkan ke ${activePackage.name}`
+    );
+    setRawImportText("");
+    setImportSourceLabel("");
+    setSelectedArchivePdf(undefined);
+    setImportModalOpen(false);
+  };
+
+  const buildGeneratedPreview = (twk: number, tiu: number, tkp: number) => {
+    const items = generateStandardQuestions({
+      twkCount: twk,
+      tiuCount: tiu,
+      tkpCount: tkp,
+      bankPool: getAllManagedQuestions(),
+    });
+    setGeneratedPreview(items);
+  };
+
+  const openGenerateModal = () => {
+    buildGeneratedPreview(genTwkCount, genTiuCount, genTkpCount);
+    setGenerateModalOpen(true);
+  };
+
+  const handleConfirmGenerate = () => {
+    if (!activePackage || generatedPreview.length === 0) {
+      message.warning("Tentukan minimal 1 jumlah soal untuk di-generate");
+      return;
+    }
+    addQuestionsToPackage(activePackage.id, generatedPreview);
+    message.success(
+      `${generatedPreview.length} soal otomatis ditambahkan ke ${activePackage.name}`
+    );
+    setGenerateModalOpen(false);
+  };
+
+  const handleCopyAiPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(AI_PDF_FORMAT_PROMPT);
+      message.success(
+        "Prompt format PDF disalin! Paste ke ChatGPT/Gemini lalu masukkan hasilnya via Import PDF/Teks."
+      );
+    } catch {
+      message.warning("Clipboard tidak tersedia di browser ini");
+    }
   };
 
   return (
@@ -433,6 +638,157 @@ export default function AdminPage() {
               label: `Kelola Soal (${activePackage?.questions.length ?? 0})`,
               children: (
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  {/* 3-Path Effective Question Creation Flow */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                      gap: 12,
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: "#eff6ff",
+                        border: "1px solid #bfdbfe",
+                        borderRadius: 12,
+                        padding: 16,
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <div>
+                        <Space size={8} style={{ marginBottom: 6 }}>
+                          <FilePdfOutlined style={{ color: "#1d4ed8", fontSize: 16 }} />
+                          <Text strong style={{ color: "#0f172a" }}>
+                            1. Import dari PDF / Teks
+                          </Text>
+                          <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                            100+ Soal
+                          </Tag>
+                        </Space>
+                        <Text
+                          type="secondary"
+                          style={{ fontSize: 13, display: "block", lineHeight: 1.5 }}
+                        >
+                          Upload file PDF latihan CPNS, pilih langsung dari folder arsip{" "}
+                          <Text code>soal/</Text>, atau tempel teks soal + kunci jawaban.
+                        </Text>
+                      </div>
+                      <Button
+                        type="primary"
+                        icon={<FilePdfOutlined />}
+                        onClick={() => setImportModalOpen(true)}
+                        style={{ background: "#1b3f68", borderColor: "#1b3f68" }}
+                      >
+                        Import dari PDF / Teks
+                      </Button>
+                    </div>
+
+                    <div
+                      style={{
+                        background: "#ffffff",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 12,
+                        padding: 16,
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <div>
+                        <Space size={8} style={{ marginBottom: 6 }}>
+                          <ThunderboltOutlined style={{ color: "#0f766e", fontSize: 16 }} />
+                          <Text strong style={{ color: "#0f172a" }}>
+                            2. Generate Otomatis
+                          </Text>
+                          <Tag color="cyan" style={{ marginInlineEnd: 0 }}>
+                            Format PDF
+                          </Tag>
+                        </Space>
+                        <Text
+                          type="secondary"
+                          style={{ fontSize: 13, display: "block", lineHeight: 1.5 }}
+                        >
+                          Buat batch 110 soal SKD (30 TWK, 35 TIU, 45 TKP) seketika atau
+                          salin Prompt AI berformat PDF.
+                        </Text>
+                      </div>
+                      <Space wrap size={8}>
+                        <Button
+                          icon={<ThunderboltOutlined />}
+                          onClick={openGenerateModal}
+                        >
+                          Generate Batch Soal
+                        </Button>
+                        <Button
+                          icon={<CopyOutlined />}
+                          onClick={handleCopyAiPrompt}
+                        >
+                          Salin Prompt AI
+                        </Button>
+                      </Space>
+                    </div>
+
+                    <div
+                      style={{
+                        background: "#ffffff",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 12,
+                        padding: 16,
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        gap: 12,
+                      }}
+                    >
+                      <div>
+                        <Space size={8} style={{ marginBottom: 6 }}>
+                          <PlusOutlined style={{ color: "#475569", fontSize: 16 }} />
+                          <Text strong style={{ color: "#0f172a" }}>
+                            3. Salin Bank / Input Manual
+                          </Text>
+                        </Space>
+                        <Text
+                          type="secondary"
+                          style={{ fontSize: 13, display: "block", lineHeight: 1.5 }}
+                        >
+                          Ambil soal terpilih dari bank atau tambahkan 1 butir soal baru
+                          secara satuan.
+                        </Text>
+                      </div>
+                      <Space wrap size={8}>
+                        <Button
+                          icon={<CopyOutlined />}
+                          onClick={() => setCopyModalOpen(true)}
+                        >
+                          Salin Bank
+                        </Button>
+                        <Button
+                          icon={<PlusOutlined />}
+                          onClick={() => {
+                            questionForm.setFieldsValue({
+                              subtest: "TWK",
+                              difficulty: "Sedang",
+                              correctOption: "A",
+                              score_A: 5,
+                              score_B: 4,
+                              score_C: 3,
+                              score_D: 2,
+                              score_E: 1,
+                            });
+                            setQuestionSubtest("TWK");
+                            setQuestionModalOpen(true);
+                          }}
+                        >
+                          Tambah 1 Soal
+                        </Button>
+                      </Space>
+                    </div>
+                  </div>
+
                   <div
                     style={{
                       display: "flex",
@@ -446,7 +802,7 @@ export default function AdminPage() {
                       <Select
                         value={activePackage?.id}
                         onChange={setSelectedPkgId}
-                        style={{ width: 210 }}
+                        style={{ width: 220 }}
                         options={packages.map((p) => ({
                           label: `${p.name} (${p.questions.length} soal)`,
                           value: p.id,
@@ -473,35 +829,11 @@ export default function AdminPage() {
                       />
                     </Space>
 
-                    <Space wrap size={8}>
-                      <Button
-                        icon={<CopyOutlined />}
-                        onClick={() => setCopyModalOpen(true)}
-                      >
-                        Salin dari Bank
-                      </Button>
-                      <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => {
-                          questionForm.setFieldsValue({
-                            subtest: "TWK",
-                            difficulty: "Sedang",
-                            correctOption: "A",
-                            score_A: 5,
-                            score_B: 4,
-                            score_C: 3,
-                            score_D: 2,
-                            score_E: 1,
-                          });
-                          setQuestionSubtest("TWK");
-                          setQuestionModalOpen(true);
-                        }}
-                        style={{ background: "#28527a", borderColor: "#28527a" }}
-                      >
-                        Tambah Soal Baru
-                      </Button>
-                    </Space>
+                    <Text type="secondary" style={{ fontSize: 13 }}>
+                      Menampilkan {filteredQuestions.length} dari{" "}
+                      {activePackage?.questions.length ?? 0} soal di{" "}
+                      <Text strong>{activePackage?.name}</Text>
+                    </Text>
                   </div>
 
                   <div
@@ -737,15 +1069,49 @@ export default function AdminPage() {
             label="Nama Paket"
             rules={[{ required: true, message: "Nama paket wajib diisi" }]}
           >
-            <Input placeholder="Contoh: Paket D — Tryout Akbar" />
+            <Input placeholder="Contoh: Paket D" />
           </Form.Item>
           <Form.Item
             name="description"
             label="Deskripsi"
             rules={[{ required: true, message: "Deskripsi wajib diisi" }]}
           >
-            <TextArea rows={3} placeholder="Deskripsi singkat paket soal..." />
+            <TextArea
+              rows={3}
+              placeholder={PACKAGE_DESCRIPTION_TEMPLATES.skdFull}
+            />
           </Form.Item>
+          <div style={{ marginTop: -8 }}>
+            <Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: 6 }}>
+              Template deskripsi sesuai komposisi soal:
+            </Text>
+            <Space size={6} wrap>
+              <Button
+                size="small"
+                onClick={() =>
+                  pkgForm.setFieldValue("description", PACKAGE_DESCRIPTION_TEMPLATES.skdFull)
+                }
+              >
+                SKD Penuh (110 Soal)
+              </Button>
+              <Button
+                size="small"
+                onClick={() =>
+                  pkgForm.setFieldValue("description", PACKAGE_DESCRIPTION_TEMPLATES.skdArchive)
+                }
+              >
+                Arsip PDF (110 Soal)
+              </Button>
+              <Button
+                size="small"
+                onClick={() =>
+                  pkgForm.setFieldValue("description", PACKAGE_DESCRIPTION_TEMPLATES.skdCompact)
+                }
+              >
+                Ringkas (30 Soal)
+              </Button>
+            </Space>
+          </div>
         </Form>
       </Modal>
 
@@ -759,6 +1125,21 @@ export default function AdminPage() {
         cancelText="Batal"
         width={680}
       >
+        <div
+          style={{
+            background: "#eff6ff",
+            border: "1px solid #bfdbfe",
+            borderRadius: 10,
+            padding: "10px 14px",
+            marginBottom: 14,
+            fontSize: 12.5,
+            color: "#1e3a8a",
+          }}
+        >
+          {questionSubtest === "TKP"
+            ? "Mode TKP: Setiap opsi A–E bernilai poin bertingkat 1 sampai 5 (tidak ada nilai 0)."
+            : "Mode TWK/TIU: Pilih 1 kunci jawaban benar (+5 poin). Opsi lainnya otomatis bernilai 0."}
+        </div>
         <Form form={questionForm} layout="vertical">
           <Space size={12} wrap style={{ width: "100%" }}>
             <Form.Item
@@ -897,6 +1278,466 @@ export default function AdminPage() {
             },
           ]}
         />
+      </Modal>
+
+      {/* Modal Import PDF / Teks */}
+      <Modal
+        title={
+          <Space size={8}>
+            <FilePdfOutlined style={{ color: "#1b3f68" }} />
+            <span>Import Banyak Soal dari PDF / Teks ke {activePackage?.name ?? ""}</span>
+          </Space>
+        }
+        open={importModalOpen}
+        onCancel={() => setImportModalOpen(false)}
+        onOk={handleConfirmImport}
+        okText={`Tambahkan ${parsedImport?.questions.length ?? 0} Soal`}
+        okButtonProps={{
+          disabled: !parsedImport || parsedImport.questions.length === 0 || pdfLoading,
+          style: { background: "#1b3f68", borderColor: "#1b3f68" },
+        }}
+        cancelText="Batal"
+        width={880}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div
+            style={{
+              background: "#eff6ff",
+              border: "1px solid #bfdbfe",
+              borderRadius: 10,
+              padding: "10px 14px",
+              fontSize: 13,
+              color: "#1e3a8a",
+            }}
+          >
+            Mendukung format PDF latihan CPNS (nomor <Text code>1.</Text> /{" "}
+            <Text code>Soal 1</Text>, opsi <Text code>A.–E.</Text>, serta bagian{" "}
+            <Text code>Kunci Jawaban</Text> di akhir halaman). Bisa ekstrak 100–110 soal
+            sekaligus.
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: 10,
+              alignItems: "end",
+              background: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              borderRadius: 10,
+              padding: 12,
+            }}
+          >
+            <div>
+              <Text strong style={{ fontSize: 12, display: "block", marginBottom: 6 }}>
+                Upload File PDF Sendiri
+              </Text>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={handleUploadPdf}
+                style={{ display: "none" }}
+              />
+              <Button
+                block
+                icon={<UploadOutlined />}
+                loading={pdfLoading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Pilih File .PDF
+              </Button>
+            </div>
+
+            <div>
+              <Text strong style={{ fontSize: 12, display: "block", marginBottom: 6 }}>
+                Atau Pilih Arsip PDF Bawaan (soal/)
+              </Text>
+              <Select
+                style={{ width: "100%" }}
+                placeholder="Pilih arsip PDF..."
+                value={selectedArchivePdf}
+                onChange={handleLoadArchivePdf}
+                loading={pdfLoading}
+                options={archivePdfs.map((name) => ({
+                  label: name,
+                  value: name,
+                }))}
+              />
+            </div>
+
+            <div>
+              <Text strong style={{ fontSize: 12, display: "block", marginBottom: 6 }}>
+                Subtes Default (jika PDF tanpa header)
+              </Text>
+              <Select
+                style={{ width: "100%" }}
+                value={importDefaultSubtest}
+                onChange={setImportDefaultSubtest}
+                options={[
+                  { label: "TWK (Wawasan Kebangsaan)", value: "TWK" },
+                  { label: "TIU (Intelegensia Umum)", value: "TIU" },
+                  { label: "TKP (Karakteristik Pribadi)", value: "TKP" },
+                ]}
+              />
+            </div>
+          </div>
+
+          <Spin spinning={pdfLoading} description="Mengekstrak teks PDF...">
+            <div>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 6,
+                }}
+              >
+                <Space size={6}>
+                  <FileTextOutlined style={{ color: "#64748b" }} />
+                  <Text strong style={{ fontSize: 13 }}>
+                    Teks Sumber {importSourceLabel ? `— ${importSourceLabel}` : ""}
+                  </Text>
+                </Space>
+                {rawImportText && (
+                  <Button
+                    size="small"
+                    type="link"
+                    onClick={() => {
+                      setRawImportText("");
+                      setImportSourceLabel("");
+                      setSelectedArchivePdf(undefined);
+                    }}
+                  >
+                    Bersihkan Teks
+                  </Button>
+                )}
+              </div>
+              <TextArea
+                rows={5}
+                value={rawImportText}
+                onChange={(e) => setRawImportText(e.target.value)}
+                placeholder={
+                  "Upload/pilih PDF di atas, atau tempel langsung teks soal berformat PDF:\n1. Pertanyaan soal...\nA. Pilihan A\nB. Pilihan B\n..."
+                }
+              />
+            </div>
+          </Spin>
+
+          {parsedImport && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 8,
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 10,
+                  padding: "10px 14px",
+                }}
+              >
+                <Space wrap size={8}>
+                  <CheckCircleOutlined style={{ color: "#15803d" }} />
+                  <Text strong>
+                    Terdeteksi {parsedImport.questions.length} soal siap impor:
+                  </Text>
+                  <Tag color={SUBTEST_COLORS.TWK}>TWK: {parsedCounts.TWK}</Tag>
+                  <Tag color={SUBTEST_COLORS.TIU}>TIU: {parsedCounts.TIU}</Tag>
+                  <Tag color={SUBTEST_COLORS.TKP}>TKP: {parsedCounts.TKP}</Tag>
+                  <Tag color="green">
+                    Kunci cocok: {parsedImport.matchedAnswerKeys}
+                  </Tag>
+                </Space>
+                {parsedImport.warnings.length > 0 && (
+                  <Text type="warning" style={{ fontSize: 12 }}>
+                    {parsedImport.warnings[0]}
+                  </Text>
+                )}
+              </div>
+
+              <Table
+                dataSource={parsedImport.questions}
+                rowKey="id"
+                size="small"
+                pagination={{ pageSize: 5 }}
+                columns={[
+                  {
+                    title: "#",
+                    width: 48,
+                    render: (_, __, i) => i + 1,
+                  },
+                  {
+                    title: "Subtes",
+                    dataIndex: "subtest",
+                    width: 72,
+                    render: (s: Subtest) => <Tag color={SUBTEST_COLORS[s]}>{s}</Tag>,
+                  },
+                  {
+                    title: "Topik",
+                    dataIndex: "topic",
+                    width: 150,
+                    render: (t: string) => (
+                      <Text ellipsis style={{ maxWidth: 135 }}>
+                        {t}
+                      </Text>
+                    ),
+                  },
+                  {
+                    title: "Pertanyaan",
+                    dataIndex: "prompt",
+                    render: (t: string) => (
+                      <Text ellipsis style={{ maxWidth: 370 }}>
+                        {t}
+                      </Text>
+                    ),
+                  },
+                  {
+                    title: "Kunci",
+                    width: 85,
+                    render: (_, q: Question) => {
+                      const best = [...q.options].sort((a, b) => b.score - a.score)[0];
+                      return (
+                        <Tag color="blue">
+                          {best?.label} (+{best?.score})
+                        </Tag>
+                      );
+                    },
+                  },
+                ]}
+              />
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* Modal Auto Generate Batch Soal */}
+      <Modal
+        title={
+          <Space size={8}>
+            <ThunderboltOutlined style={{ color: "#0f766e" }} />
+            <span>Generate Batch Soal Format PDF ke {activePackage?.name ?? ""}</span>
+          </Space>
+        }
+        open={generateModalOpen}
+        onCancel={() => setGenerateModalOpen(false)}
+        onOk={handleConfirmGenerate}
+        okText={`Tambahkan ${generatedPreview.length} Soal ke Paket`}
+        okButtonProps={{
+          disabled: generatedPreview.length === 0,
+          style: { background: "#1b3f68", borderColor: "#1b3f68" },
+        }}
+        cancelText="Batal"
+        width={840}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div
+            style={{
+              background: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              borderRadius: 10,
+              padding: 14,
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+            }}
+          >
+            <div>
+              <Text strong style={{ fontSize: 13, display: "block", marginBottom: 8 }}>
+                Pilih Preset Cepat:
+              </Text>
+              <Space wrap size={8}>
+                <Button
+                  size="small"
+                  type={
+                    genTwkCount === 30 && genTiuCount === 35 && genTkpCount === 45
+                      ? "primary"
+                      : "default"
+                  }
+                  onClick={() => {
+                    setGenTwkCount(30);
+                    setGenTiuCount(35);
+                    setGenTkpCount(45);
+                    buildGeneratedPreview(30, 35, 45);
+                  }}
+                >
+                  Paket SKD Penuh (110 Soal)
+                </Button>
+                <Button
+                  size="small"
+                  type={
+                    genTwkCount === 8 && genTiuCount === 10 && genTkpCount === 12
+                      ? "primary"
+                      : "default"
+                  }
+                  onClick={() => {
+                    setGenTwkCount(8);
+                    setGenTiuCount(10);
+                    setGenTkpCount(12);
+                    buildGeneratedPreview(8, 10, 12);
+                  }}
+                >
+                  Latihan Cepat (30 Soal)
+                </Button>
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setGenTwkCount(30);
+                    setGenTiuCount(0);
+                    setGenTkpCount(0);
+                    buildGeneratedPreview(30, 0, 0);
+                  }}
+                >
+                  Fokus TWK (30)
+                </Button>
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setGenTwkCount(0);
+                    setGenTiuCount(35);
+                    setGenTkpCount(0);
+                    buildGeneratedPreview(0, 35, 0);
+                  }}
+                >
+                  Fokus TIU (35)
+                </Button>
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setGenTwkCount(0);
+                    setGenTiuCount(0);
+                    setGenTkpCount(45);
+                    buildGeneratedPreview(0, 0, 45);
+                  }}
+                >
+                  Fokus TKP (45)
+                </Button>
+              </Space>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 12,
+                alignItems: "flex-end",
+              }}
+            >
+              <div>
+                <Text style={{ fontSize: 12, display: "block", marginBottom: 4 }}>
+                  Jumlah TWK
+                </Text>
+                <InputNumber
+                  min={0}
+                  max={100}
+                  value={genTwkCount}
+                  onChange={(v) => setGenTwkCount(Number(v ?? 0))}
+                  style={{ width: 100 }}
+                />
+              </div>
+              <div>
+                <Text style={{ fontSize: 12, display: "block", marginBottom: 4 }}>
+                  Jumlah TIU
+                </Text>
+                <InputNumber
+                  min={0}
+                  max={100}
+                  value={genTiuCount}
+                  onChange={(v) => setGenTiuCount(Number(v ?? 0))}
+                  style={{ width: 100 }}
+                />
+              </div>
+              <div>
+                <Text style={{ fontSize: 12, display: "block", marginBottom: 4 }}>
+                  Jumlah TKP
+                </Text>
+                <InputNumber
+                  min={0}
+                  max={100}
+                  value={genTkpCount}
+                  onChange={(v) => setGenTkpCount(Number(v ?? 0))}
+                  style={{ width: 100 }}
+                />
+              </div>
+              <Button
+                onClick={() => buildGeneratedPreview(genTwkCount, genTiuCount, genTkpCount)}
+              >
+                Perbarui Preview
+              </Button>
+              <Button icon={<CopyOutlined />} onClick={handleCopyAiPrompt}>
+                Salin Prompt Format PDF (untuk ChatGPT/Gemini)
+              </Button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 8,
+            }}
+          >
+            <Space wrap size={8}>
+              <Text strong>Preview ({generatedPreview.length} soal):</Text>
+              <Tag color={SUBTEST_COLORS.TWK}>TWK: {generatedCounts.TWK}</Tag>
+              <Tag color={SUBTEST_COLORS.TIU}>TIU: {generatedCounts.TIU}</Tag>
+              <Tag color={SUBTEST_COLORS.TKP}>TKP: {generatedCounts.TKP}</Tag>
+            </Space>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              Termasuk kunci jawaban &amp; pembahasan otomatis sesuai format PDF
+            </Text>
+          </div>
+
+          <Table
+            dataSource={generatedPreview}
+            rowKey="id"
+            size="small"
+            pagination={{ pageSize: 6 }}
+            columns={[
+              {
+                title: "#",
+                width: 48,
+                render: (_, __, i) => i + 1,
+              },
+              {
+                title: "Subtes",
+                dataIndex: "subtest",
+                width: 72,
+                render: (s: Subtest) => <Tag color={SUBTEST_COLORS[s]}>{s}</Tag>,
+              },
+              {
+                title: "Topik",
+                dataIndex: "topic",
+                width: 150,
+              },
+              {
+                title: "Pertanyaan",
+                dataIndex: "prompt",
+                render: (t: string) => (
+                  <Text ellipsis style={{ maxWidth: 380 }}>
+                    {t}
+                  </Text>
+                ),
+              },
+              {
+                title: "Kunci",
+                width: 85,
+                render: (_, q: Question) => {
+                  const best = [...q.options].sort((a, b) => b.score - a.score)[0];
+                  return (
+                    <Tag color="blue">
+                      {best?.label} (+{best?.score})
+                    </Tag>
+                  );
+                },
+              },
+            ]}
+          />
+        </div>
       </Modal>
     </Layout>
   );

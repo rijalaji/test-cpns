@@ -6,19 +6,17 @@ import {
   Layout,
   Typography,
   Card,
-  Row,
-  Col,
   Button,
   Tag,
   Space,
-  Statistic,
   Progress,
   Segmented,
-  Alert,
   Result,
   Spin,
   Table,
-  Divider,
+  Tabs,
+  Pagination,
+  Empty,
 } from "antd";
 import {
   HomeOutlined,
@@ -31,10 +29,12 @@ import {
   BookOutlined,
   BookFilled,
   RiseOutlined,
+  PlayCircleOutlined,
+  FileSearchOutlined,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
-import { getAllManagedQuestions } from "@/lib/package-store";
+import { useManagedPackages } from "@/lib/package-store";
 import { estimateNationalRank } from "@/lib/ranking";
 import { SUBTEST_COLORS, evaluateSession, formatTime } from "@/lib/scoring";
 import { createNewSession, createWrongReviewSession } from "@/lib/storage";
@@ -45,6 +45,8 @@ const { Header, Content } = Layout;
 const { Title, Text, Paragraph } = Typography;
 
 type ReviewFilter = "all" | "suboptimal" | "flagged";
+type ResultTab = "summary" | "review";
+const REVIEW_PAGE_SIZE = 10;
 
 export default function ResultPage() {
   const params = useParams<{ sessionId: string }>();
@@ -52,15 +54,27 @@ export default function ResultPage() {
   const sessionId = params.sessionId;
 
   const { session, loading } = useSession(sessionId);
+  const managedPackages = useManagedPackages();
   const bookmarkedIds = useBookmarkedIds();
+  const [activeTab, setActiveTab] = useState<ResultTab>("summary");
   const [filter, setFilter] = useState<ReviewFilter>("all");
+  const [subtestReviewFilter, setSubtestReviewFilter] = useState<"ALL" | Subtest>("ALL");
+  const [reviewPage, setReviewPage] = useState(1);
 
-  const allQuestions = useMemo(() => getAllManagedQuestions(), []);
-
-  const questionMap = useMemo(
-    () => new Map<string, Question>(allQuestions.map((q) => [q.id, q])),
-    [allQuestions]
-  );
+  const { allQuestions, questionMap } = useMemo(() => {
+    const map = new Map<string, Question>();
+    for (const pkg of managedPackages) {
+      for (const q of pkg.questions) {
+        if (!map.has(q.id)) {
+          map.set(q.id, q);
+        }
+      }
+    }
+    return {
+      allQuestions: Array.from(map.values()),
+      questionMap: map,
+    };
+  }, [managedPackages]);
 
   const sessionQuestions = useMemo(() => {
     if (!session) return [];
@@ -77,6 +91,9 @@ export default function ResultPage() {
   const filteredQuestions = useMemo(() => {
     if (!session) return [];
     return sessionQuestions.filter((q) => {
+      if (subtestReviewFilter !== "ALL" && q.subtest !== subtestReviewFilter) {
+        return false;
+      }
       if (filter === "flagged") {
         return session.flaggedIds.includes(q.id);
       }
@@ -87,7 +104,23 @@ export default function ResultPage() {
       }
       return true;
     });
-  }, [session, sessionQuestions, filter]);
+  }, [session, sessionQuestions, filter, subtestReviewFilter]);
+
+  const paginatedReviewQuestions = useMemo(() => {
+    const start = (reviewPage - 1) * REVIEW_PAGE_SIZE;
+    return filteredQuestions.slice(start, start + REVIEW_PAGE_SIZE);
+  }, [filteredQuestions, reviewPage]);
+
+  const handlePracticeTopic = (topic: string) => {
+    if (!session) return;
+    const next = createNewSession({
+      mode: "practice_topic",
+      packageId: session.packageId,
+      topicFilter: topic,
+      timed: false,
+    });
+    router.push(`/exam/${next.id}`);
+  };
 
   const handleRetry = () => {
     if (!session) return;
@@ -147,452 +180,925 @@ export default function ResultPage() {
     router.push(`/exam/${next.id}`);
   };
 
+  const totalPct =
+    evaluation.maxTotalScore > 0
+      ? Math.round((evaluation.totalScore / evaluation.maxTotalScore) * 100)
+      : 0;
+
   return (
-    <Layout style={{ minHeight: "100vh", background: "#f5f7fa" }}>
+    <Layout style={{ minHeight: "100dvh", background: "#f1f5f9" }}>
       <Header
         className="no-print"
         style={{
-          background: "#fff",
-          borderBottom: "1px solid #e5e7eb",
-          padding: "0 20px",
+          background: "#ffffff",
+          borderBottom: "1px solid #dbe2ea",
+          padding: "10px 20px",
+          height: "auto",
+          minHeight: 60,
           display: "flex",
           alignItems: "center",
-          justifyContent: "space-between",
           position: "sticky",
           top: 0,
-          zIndex: 10,
-          flexWrap: "wrap",
-          gap: 8,
+          zIndex: 20,
+          lineHeight: "normal",
         }}
       >
-        <Space>
-          <Button icon={<HomeOutlined />} onClick={() => router.push("/")}>
-            Beranda
-          </Button>
-          <Title level={5} style={{ margin: 0 }}>
-            Hasil & Pembahasan
-          </Title>
-        </Space>
-        <Space wrap size={8}>
-          <Button icon={<PrinterOutlined />} onClick={() => window.print()}>
-            Cetak / PDF
-          </Button>
-          {wrongQuestionIds.length > 0 && (
-            <Button
-              icon={<WarningOutlined />}
-              onClick={handleRetryWrong}
-            >
-              Latih Soal Salah ({wrongQuestionIds.length})
-            </Button>
-          )}
-          <Button type="primary" icon={<RedoOutlined />} onClick={handleRetry}>
-            Ulangi Sesi
-          </Button>
-        </Space>
-      </Header>
-
-      <Content style={{ padding: "24px 16px", maxWidth: 1120, width: "100%", margin: "0 auto" }}>
-        {/* Ringkasan Skor Utama */}
-        <Card style={{ marginBottom: 20 }}>
-          <Row gutter={[24, 24]} align="middle">
-            <Col xs={24} md={14}>
-              <Space orientation="vertical" size="small">
-                <Tag
-                  color={evaluation.passedAllPassingGrades ? "success" : "warning"}
-                  style={{ fontSize: 13, padding: "4px 10px" }}
-                >
-                  {evaluation.passedAllPassingGrades
-                    ? "MEMENUHI AMBANG BATAS (PASSING GRADE)"
-                    : "BELUM MEMENUHI AMBANG BATAS"}
-                </Tag>
-                <Title level={3} style={{ margin: 0 }}>
-                  {evaluation.title}
-                </Title>
-                <Text type="secondary">
-                  Waktu pengerjaan: {formatTime(evaluation.durationUsedSeconds)} • Selesai pada{" "}
-                  {new Date(evaluation.completedAt).toLocaleString("id-ID")}
-                </Text>
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  *Ambang batas disesuaikan secara proporsional dengan jumlah soal pada paket latihan ini (acuan resmi 110 soal: TWK 65, TIU 80, TKP 166).
-                </Text>
-              </Space>
-            </Col>
-            <Col xs={24} md={10}>
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Statistic
-                    title="Total Skor"
-                    value={evaluation.totalScore}
-                    suffix={`/ ${evaluation.maxTotalScore}`}
-                    prefix={<TrophyOutlined style={{ color: "#faad14" }} />}
-                  />
-                </Col>
-                <Col span={12}>
-                  <Statistic
-                    title="Persentase"
-                    value={
-                      evaluation.maxTotalScore > 0
-                        ? Math.round((evaluation.totalScore / evaluation.maxTotalScore) * 100)
-                        : 0
-                    }
-                    suffix="%"
-                  />
-                </Col>
-              </Row>
-            </Col>
-          </Row>
-        </Card>
-
-        {/* Simulasi Peringkat Nasional (untuk Tryout 110 Soal) */}
-        {evaluation.maxTotalScore === 550 && (() => {
-          const est = estimateNationalRank(evaluation.totalScore);
-          return (
-            <Card size="small" style={{ marginBottom: 20, borderRadius: 12 }}>
-              <Row gutter={[16, 12]} align="middle">
-                <Col xs={24} md={8}>
-                  <Space size={8}>
-                    <RiseOutlined style={{ color: "#28527a", fontSize: 18 }} />
-                    <div>
-                      <Text strong style={{ display: "block" }}>
-                        Simulasi Peringkat Nasional (Estimasi)
-                      </Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        Dibandingkan dengan {est.totalParticipants.toLocaleString("id-ID")} peserta simulasi
-                      </Text>
-                    </div>
-                  </Space>
-                </Col>
-                <Col xs={8} md={5}>
-                  <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
-                    Estimasi Peringkat
-                  </Text>
-                  <Text strong className="tabular-nums" style={{ fontSize: 18, color: "#28527a" }}>
-                    #{est.rank.toLocaleString("id-ID")}
-                  </Text>
-                </Col>
-                <Col xs={8} md={5}>
-                  <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
-                    Persentil
-                  </Text>
-                  <Text strong className="tabular-nums" style={{ fontSize: 18 }}>
-                    Top {est.topPercentile}%
-                  </Text>
-                </Col>
-                <Col xs={8} md={6}>
-                  <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
-                    Selisih Rata-rata ({est.nationalAverage})
-                  </Text>
-                  <Text
-                    strong
-                    className="tabular-nums"
-                    style={{
-                      fontSize: 18,
-                      color: est.deltaFromAverage >= 0 ? "#047857" : "#b45309",
-                    }}
-                  >
-                    {est.deltaFromAverage >= 0 ? `+${est.deltaFromAverage}` : est.deltaFromAverage} poin
-                  </Text>
-                </Col>
-              </Row>
-            </Card>
-          );
-        })()}
-
-        {/* Rincian Per Subtes */}
-        <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
-          {activeSubtests.map((subtest) => {
-            const item = evaluation.subtestScores[subtest];
-            const pct = item.maxScore > 0 ? Math.round((item.score / item.maxScore) * 100) : 0;
-            return (
-              <Col xs={24} md={8} key={subtest}>
-                <Card size="small">
-                  <Space
-                    style={{ width: "100%", justifyContent: "space-between", marginBottom: 8 }}
-                  >
-                    <Tag color={SUBTEST_COLORS[subtest]}>{subtest}</Tag>
-                    <Tag
-                      color={item.passed ? undefined : "error"}
-                      style={
-                        item.passed
-                          ? {
-                              backgroundColor: "#ecfdf5",
-                              borderColor: "#a7f3d0",
-                              color: "#047857",
-                              borderRadius: 999,
-                              fontWeight: 600,
-                              paddingInline: 10,
-                            }
-                          : { borderRadius: 999, fontWeight: 600, paddingInline: 10 }
-                      }
-                    >
-                      {item.passed ? "Lulus PG" : "Di bawah PG"}
-                    </Tag>
-                  </Space>
-                  <Statistic
-                    value={item.score}
-                    suffix={`/ ${item.maxScore}`}
-                    styles={{ content: { fontSize: 24 } }}
-                  />
-                  <Progress
-                    percent={pct}
-                    status={item.passed ? "success" : "exception"}
-                    size="small"
-                    style={{ margin: "8px 0" }}
-                  />
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    Target PG: <strong>{item.passingGrade}</strong> • Poin 5:{" "}
-                    {item.optimalCount}/{item.totalCount} soal
-                  </Text>
-                </Card>
-              </Col>
-            );
-          })}
-        </Row>
-
-        {/* Analisis Kelemahan Per Topik */}
-        <Card title="Analisis Performa per Topik (Urutan Terlemah)" style={{ marginBottom: 24 }}>
-          <Table
-            dataSource={evaluation.topicStats}
-            rowKey={(r) => `${r.subtest}-${r.topic}`}
-            pagination={false}
-            size="small"
-            columns={[
-              {
-                title: "Subtes",
-                dataIndex: "subtest",
-                key: "subtest",
-                width: 90,
-                render: (val: Subtest) => <Tag color={SUBTEST_COLORS[val]}>{val}</Tag>,
-              },
-              {
-                title: "Topik Materi",
-                dataIndex: "topic",
-                key: "topic",
-              },
-              {
-                title: "Skor",
-                key: "score",
-                width: 110,
-                render: (_, r) => `${r.earnedScore} / ${r.maxScore}`,
-              },
-              {
-                title: "Penguasaan",
-                dataIndex: "percentage",
-                key: "percentage",
-                width: 180,
-                render: (pct: number) => (
-                  <Progress
-                    percent={pct}
-                    size="small"
-                    status={pct < 60 ? "exception" : pct < 80 ? "normal" : "success"}
-                  />
-                ),
-              },
-            ]}
-          />
-        </Card>
-
-        <Divider />
-
-        {/* Pembahasan Soal */}
         <div
           style={{
+            width: "100%",
+            maxWidth: 1140,
+            marginInline: "auto",
             display: "flex",
-            justifyContent: "space-between",
             alignItems: "center",
+            justifyContent: "space-between",
             flexWrap: "wrap",
             gap: 12,
-            marginBottom: 16,
           }}
         >
-          <Title level={4} style={{ margin: 0 }}>
-            Review & Pembahasan Soal ({filteredQuestions.length})
-          </Title>
-          <Segmented
-            value={filter}
-            onChange={(val) => setFilter(val as ReviewFilter)}
-            options={[
-              { label: "Semua Soal", value: "all" },
-              { label: "Perlu Evaluasi (<5 Poin)", value: "suboptimal" },
-              { label: "Ditandai Ragu", value: "flagged" },
-            ]}
-          />
+          <Space size={10}>
+            <Button icon={<HomeOutlined />} onClick={() => router.push("/")}>
+              Beranda
+            </Button>
+            <Title level={5} style={{ margin: 0, color: "#0f172a" }}>
+              Hasil &amp; Pembahasan
+            </Title>
+          </Space>
+          <Space wrap size={8}>
+            <Button icon={<PrinterOutlined />} onClick={() => window.print()}>
+              Cetak / PDF
+            </Button>
+            <Button
+              type="primary"
+              icon={<RedoOutlined />}
+              onClick={handleRetry}
+              style={{ background: "#1b3f68", borderColor: "#1b3f68" }}
+            >
+              Ulangi Sesi
+            </Button>
+          </Space>
         </div>
+      </Header>
 
-        <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-          {filteredQuestions.map((q) => {
-            const globalIndex = sessionQuestions.findIndex((item) => item.id === q.id);
-            const userLabel = session.answers[q.id];
-            const userOpt = q.options.find((o) => o.label === userLabel);
-            const bestOpt = q.options.find((o) => o.score === 5);
-            const userScore = userOpt ? userOpt.score : 0;
-
-            return (
-              <Card key={q.id}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    marginBottom: 12,
-                  }}
-                >
-                  <Space wrap>
-                    <Text strong>Soal #{globalIndex + 1}</Text>
-                    <Tag color={SUBTEST_COLORS[q.subtest]}>{q.subtest}</Tag>
-                    <Tag>{q.topic}</Tag>
-                    {userScore === 5 ? (
-                      <Tag icon={<CheckCircleFilled />} color="success">
-                        Optimal (+5)
-                      </Tag>
-                    ) : userLabel ? (
-                      <Tag
-                        icon={q.subtest === "TKP" ? <WarningOutlined /> : <CloseCircleFilled />}
-                        color={q.subtest === "TKP" ? "warning" : "error"}
-                      >
-                        Poin Anda: +{userScore}
-                      </Tag>
-                    ) : (
-                      <Tag color="default">Tidak Dijawab (0)</Tag>
-                    )}
-                  </Space>
-
-                  <Button
-                    className="no-print"
-                    size="small"
-                    type={bookmarkedIds.includes(q.id) ? "primary" : "default"}
-                    ghost={bookmarkedIds.includes(q.id)}
-                    icon={bookmarkedIds.includes(q.id) ? <BookFilled /> : <BookOutlined />}
-                    onClick={() => toggleBookmark(q.id)}
+      <Content
+        style={{
+          padding: "20px 20px 48px",
+          maxWidth: 1180,
+          width: "100%",
+          marginInline: "auto",
+        }}
+      >
+        <Tabs
+          activeKey={activeTab}
+          onChange={(k) => setActiveTab(k as ResultTab)}
+          items={[
+            {
+              key: "summary",
+              label: "Ringkasan & Analisis",
+              children: (
+                <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                  {/* Level 1: Executive Decision Hero */}
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #dbe2ea",
+                      borderRadius: 16,
+                      padding: 24,
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 24,
+                    }}
                   >
-                    {bookmarkedIds.includes(q.id) ? "Tersimpan" : "Simpan"}
-                  </Button>
-                </div>
+                    <div style={{ flex: "1 1 360px", minWidth: 0 }}>
+                      <Tag
+                        icon={
+                          evaluation.passedAllPassingGrades ? (
+                            <CheckCircleFilled />
+                          ) : (
+                            <WarningOutlined />
+                          )
+                        }
+                        style={
+                          evaluation.passedAllPassingGrades
+                            ? {
+                                backgroundColor: "#ecfdf5",
+                                borderColor: "#a7f3d0",
+                                color: "#047857",
+                                borderRadius: 999,
+                                fontWeight: 600,
+                                padding: "3px 12px",
+                                fontSize: 12.5,
+                                marginBottom: 10,
+                              }
+                            : {
+                                backgroundColor: "#fffbeb",
+                                borderColor: "#fde68a",
+                                color: "#b45309",
+                                borderRadius: 999,
+                                fontWeight: 600,
+                                padding: "3px 12px",
+                                fontSize: 12.5,
+                                marginBottom: 10,
+                              }
+                        }
+                      >
+                        {evaluation.passedAllPassingGrades
+                          ? "Memenuhi Ambang Batas (Passing Grade)"
+                          : "Belum Memenuhi Ambang Batas"}
+                      </Tag>
 
-                <Paragraph style={{ fontSize: 15, marginBottom: 12 }}>{q.prompt}</Paragraph>
+                      <Title
+                        level={2}
+                        style={{
+                          margin: "0 0 6px",
+                          fontSize: 24,
+                          lineHeight: 1.25,
+                          color: "#0f172a",
+                          letterSpacing: "-0.02em",
+                        }}
+                      >
+                        {evaluation.title}
+                      </Title>
 
-                <QuestionPromptMedia question={q} compact />
+                      <Text
+                        className="tabular-nums"
+                        style={{ color: "#475569", fontSize: 13.5, display: "block" }}
+                      >
+                        Durasi {formatTime(evaluation.durationUsedSeconds)} · Selesai{" "}
+                        {new Date(evaluation.completedAt).toLocaleString("id-ID")}
+                      </Text>
 
-                {q.options.some((o) => Boolean(o.svg)) ? (
+                      <Space wrap size={10} style={{ marginTop: 18 }}>
+                        <Button
+                          type="primary"
+                          icon={<FileSearchOutlined />}
+                          onClick={() => setActiveTab("review")}
+                          style={{
+                            background: "#1b3f68",
+                            borderColor: "#1b3f68",
+                            borderRadius: 10,
+                            height: 38,
+                            fontWeight: 600,
+                          }}
+                        >
+                          Buka Review &amp; Pembahasan ({sessionQuestions.length})
+                        </Button>
+                        {wrongQuestionIds.length > 0 && (
+                          <Button
+                            icon={<PlayCircleOutlined />}
+                            onClick={handleRetryWrong}
+                            style={{
+                              borderRadius: 10,
+                              height: 38,
+                              fontWeight: 600,
+                              borderColor: "#1b3f68",
+                              color: "#1b3f68",
+                            }}
+                          >
+                            Latih Soal Salah ({wrongQuestionIds.length})
+                          </Button>
+                        )}
+                      </Space>
+                    </div>
+
+                    <div
+                      style={{
+                        background: "#f8fafc",
+                        border: "1px solid #dbe2ea",
+                        borderRadius: 14,
+                        padding: "18px 22px",
+                        minWidth: 230,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 18,
+                      }}
+                    >
+                      <Progress
+                        type="circle"
+                        percent={totalPct}
+                        size={74}
+                        strokeWidth={8}
+                        strokeColor={evaluation.passedAllPassingGrades ? "#047857" : "#1b3f68"}
+                        format={(p) => (
+                          <span
+                            className="tabular-nums"
+                            style={{ fontSize: 15, fontWeight: 700, color: "#0f172a" }}
+                          >
+                            {p}%
+                          </span>
+                        )}
+                      />
+                      <div>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: "#475569",
+                            display: "block",
+                            marginBottom: 2,
+                          }}
+                        >
+                          Total Skor SKD
+                        </Text>
+                        <div className="tabular-nums" style={{ lineHeight: 1.1 }}>
+                          <span
+                            style={{
+                              fontSize: 32,
+                              fontWeight: 700,
+                              color: "#0f172a",
+                              letterSpacing: "-0.02em",
+                            }}
+                          >
+                            {evaluation.totalScore}
+                          </span>
+                          <span style={{ fontSize: 14, color: "#64748b", marginLeft: 4 }}>
+                            / {evaluation.maxTotalScore}
+                          </span>
+                        </div>
+                        <Text style={{ fontSize: 11.5, color: "#64748b", display: "block", marginTop: 4 }}>
+                          <TrophyOutlined style={{ marginRight: 4, color: "#d97706" }} />
+                          Acuan PG: 65 / 80 / 166
+                        </Text>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Level 2: Subtest Breakdown Cards */}
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))",
-                      gap: 10,
-                      width: "100%",
-                      marginBottom: 16,
+                      gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                      gap: 16,
                     }}
                   >
-                    {q.options.map((opt) => {
-                      const isUser = opt.label === userLabel;
-                      const isBest = opt.score === 5;
-                      let bg = "#fff";
-                      let border = "1px solid #e5e7eb";
-
-                      if (isBest) {
-                        bg = "#f6ffed";
-                        border = "1px solid #52c41a";
-                      } else if (isUser && !isBest) {
-                        bg = "#fff2f0";
-                        border = "1px solid #ff4d4f";
-                      }
-
+                    {activeSubtests.map((subtest) => {
+                      const item = evaluation.subtestScores[subtest];
+                      const pct =
+                        item.maxScore > 0 ? Math.round((item.score / item.maxScore) * 100) : 0;
+                      const delta = item.score - item.passingGrade;
                       return (
                         <div
-                          key={opt.label}
+                          key={subtest}
                           style={{
-                            padding: 10,
-                            borderRadius: 8,
-                            background: bg,
-                            border,
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 8,
+                            background: "#ffffff",
+                            border: "1px solid #dbe2ea",
+                            borderRadius: 14,
+                            padding: "16px 18px",
                           }}
                         >
-                          {opt.svg && (
-                            <div
-                              className="svg-container"
-                              style={{
-                                width: "100%",
-                                display: "flex",
-                                justifyContent: "center",
-                              }}
-                              dangerouslySetInnerHTML={{ __html: opt.svg }}
-                            />
-                          )}
-                          <Space orientation="vertical" size={4} align="center">
-                            <Text strong>{opt.label}</Text>
-                            <Space size={4} wrap style={{ justifyContent: "center" }}>
-                              {isUser && <Tag color="blue" style={{ margin: 0 }}>Pilihan Anda</Tag>}
-                              {isBest && <Tag color="green" style={{ margin: 0 }}>Kunci (+5)</Tag>}
-                            </Space>
-                          </Space>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              marginBottom: 10,
+                            }}
+                          >
+                            <Tag color={SUBTEST_COLORS[subtest]} style={{ margin: 0, fontWeight: 600 }}>
+                              {subtest}
+                            </Tag>
+                            <Tag
+                              className="tabular-nums"
+                              style={
+                                item.passed
+                                  ? {
+                                      backgroundColor: "#ecfdf5",
+                                      borderColor: "#a7f3d0",
+                                      color: "#047857",
+                                      borderRadius: 999,
+                                      fontWeight: 600,
+                                      paddingInline: 10,
+                                      margin: 0,
+                                    }
+                                  : {
+                                      backgroundColor: "#fef2f2",
+                                      borderColor: "#fecaca",
+                                      color: "#b91c1c",
+                                      borderRadius: 999,
+                                      fontWeight: 600,
+                                      paddingInline: 10,
+                                      margin: 0,
+                                    }
+                              }
+                            >
+                              {item.passed
+                                ? `Lulus (+${delta})`
+                                : `Kurang ${Math.abs(delta)} poin`}
+                            </Tag>
+                          </div>
+
+                          <div
+                            className="tabular-nums"
+                            style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 8 }}
+                          >
+                            <span style={{ fontSize: 26, fontWeight: 700, color: "#0f172a" }}>
+                              {item.score}
+                            </span>
+                            <span style={{ fontSize: 13, color: "#64748b" }}>/ {item.maxScore}</span>
+                          </div>
+
+                          <Progress
+                            percent={pct}
+                            showInfo={false}
+                            strokeColor={item.passed ? "#047857" : "#dc2626"}
+                            railColor="#e2e8f0"
+                            size="small"
+                            style={{ marginBottom: 10 }}
+                          />
+
+                          <div
+                            className="tabular-nums"
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              fontSize: 12.5,
+                              color: "#475569",
+                            }}
+                          >
+                            <span>
+                              Target PG: <strong style={{ color: "#0f172a" }}>{item.passingGrade}</strong>
+                            </span>
+                            <span>
+                              Poin 5:{" "}
+                              <strong style={{ color: "#0f172a" }}>
+                                {item.optimalCount}/{item.totalCount}
+                              </strong>
+                            </span>
+                          </div>
                         </div>
                       );
                     })}
                   </div>
-                ) : (
-                  <Space orientation="vertical" size="small" style={{ width: "100%", marginBottom: 16 }}>
-                    {q.options.map((opt) => {
-                      const isUser = opt.label === userLabel;
-                      const isBest = opt.score === 5;
-                      let bg = "#fff";
-                      let border = "1px solid #e5e7eb";
 
-                      if (isBest) {
-                        bg = "#f6ffed";
-                        border = "1px solid #52c41a";
-                      } else if (isUser && !isBest) {
-                        bg = "#fff2f0";
-                        border = "1px solid #ff4d4f";
-                      }
-
+                  {/* Level 3: Simulated National Benchmark (110 Soal) */}
+                  {evaluation.maxTotalScore === 550 &&
+                    (() => {
+                      const est = estimateNationalRank(evaluation.totalScore);
                       return (
                         <div
-                          key={opt.label}
                           style={{
-                            padding: "8px 12px",
-                            borderRadius: 6,
-                            background: bg,
-                            border,
+                            background: "#ffffff",
+                            border: "1px solid #dbe2ea",
+                            borderRadius: 14,
+                            padding: "16px 20px",
                             display: "flex",
-                            justifyContent: "space-between",
+                            flexWrap: "wrap",
                             alignItems: "center",
-                            gap: 8,
+                            justifyContent: "space-between",
+                            gap: 16,
                           }}
                         >
-                          <Text>
-                            <strong>{opt.label}.</strong> {opt.text}
-                          </Text>
-                          <Space size={4} style={{ flexShrink: 0 }}>
-                            {isUser && <Tag color="blue">Pilihan Anda</Tag>}
-                            {q.subtest === "TKP" ? (
-                              <Tag color={isBest ? "green" : "default"}>Bobot {opt.score}</Tag>
-                            ) : (
-                              isBest && <Tag color="green">Kunci (+5)</Tag>
-                            )}
-                          </Space>
+                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                            <div
+                              style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 10,
+                                background: "#eff6ff",
+                                color: "#1d4ed8",
+                                display: "grid",
+                                placeItems: "center",
+                                fontSize: 17,
+                                flexShrink: 0,
+                              }}
+                            >
+                              <RiseOutlined />
+                            </div>
+                            <div>
+                              <Text strong style={{ color: "#0f172a", display: "block" }}>
+                                Simulasi Peringkat Nasional (Estimasi)
+                              </Text>
+                              <Text style={{ fontSize: 12.5, color: "#475569" }}>
+                                Pembanding simulasi terhadap{" "}
+                                {est.totalParticipants.toLocaleString("id-ID")} peserta
+                              </Text>
+                            </div>
+                          </div>
+
+                          <div
+                            className="tabular-nums"
+                            style={{ display: "flex", flexWrap: "wrap", gap: "10px 28px" }}
+                          >
+                            <div>
+                              <Text style={{ fontSize: 12, color: "#64748b", display: "block" }}>
+                                Estimasi Peringkat
+                              </Text>
+                              <Text strong style={{ fontSize: 17, color: "#1b3f68" }}>
+                                #{est.rank.toLocaleString("id-ID")}
+                              </Text>
+                            </div>
+                            <div>
+                              <Text style={{ fontSize: 12, color: "#64748b", display: "block" }}>
+                                Persentil
+                              </Text>
+                              <Text strong style={{ fontSize: 17, color: "#0f172a" }}>
+                                Top {est.topPercentile}%
+                              </Text>
+                            </div>
+                            <div>
+                              <Text style={{ fontSize: 12, color: "#64748b", display: "block" }}>
+                                Selisih Rata-rata ({est.nationalAverage})
+                              </Text>
+                              <Text
+                                strong
+                                style={{
+                                  fontSize: 17,
+                                  color: est.deltaFromAverage >= 0 ? "#047857" : "#b45309",
+                                }}
+                              >
+                                {est.deltaFromAverage >= 0
+                                  ? `+${est.deltaFromAverage}`
+                                  : est.deltaFromAverage}{" "}
+                                poin
+                              </Text>
+                            </div>
+                          </div>
                         </div>
                       );
-                    })}
-                  </Space>
-                )}
+                    })()}
 
-                <Alert
-                  type="info"
-                  showIcon
-                  title={`Pembahasan (Terbaik: ${bestOpt?.label})`}
-                  description={q.explanation}
-                />
-              </Card>
-            );
-          })}
-        </Space>
+                  {/* Level 4: Clean Actionable Topic Table (no double border, no error icons) */}
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #dbe2ea",
+                      borderRadius: 14,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: "16px 20px",
+                        borderBottom: "1px solid #e2e8f0",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      <div>
+                        <Text strong style={{ fontSize: 16, color: "#0f172a", display: "block" }}>
+                          Analisis Performa per Topik
+                        </Text>
+                        <Text style={{ fontSize: 13, color: "#475569" }}>
+                          Diurutkan dari penguasaan terendah agar Anda tahu prioritas latihan berikutnya.
+                        </Text>
+                      </div>
+                    </div>
+
+                    <Table
+                      dataSource={evaluation.topicStats}
+                      rowKey={(r) => `${r.subtest}-${r.topic}`}
+                      pagination={false}
+                      columns={[
+                        {
+                          title: "Subtes",
+                          dataIndex: "subtest",
+                          key: "subtest",
+                          width: 88,
+                          render: (val: Subtest) => (
+                            <Tag color={SUBTEST_COLORS[val]} style={{ margin: 0, fontWeight: 600 }}>
+                              {val}
+                            </Tag>
+                          ),
+                        },
+                        {
+                          title: "Topik Materi",
+                          dataIndex: "topic",
+                          key: "topic",
+                          render: (topic: string) => (
+                            <Text strong style={{ color: "#0f172a", fontSize: 13.5 }}>
+                              {topic}
+                            </Text>
+                          ),
+                        },
+                        {
+                          title: "Skor",
+                          key: "score",
+                          width: 110,
+                          align: "right" as const,
+                          render: (_, r) => (
+                            <Text className="tabular-nums" style={{ color: "#334155", fontSize: 13 }}>
+                              <strong style={{ color: "#0f172a" }}>{r.earnedScore}</strong> /{" "}
+                              {r.maxScore}
+                            </Text>
+                          ),
+                        },
+                        {
+                          title: "Penguasaan",
+                          dataIndex: "percentage",
+                          key: "percentage",
+                          width: 210,
+                          render: (pct: number) => {
+                            const barColor =
+                              pct < 60 ? "#dc2626" : pct < 80 ? "#d97706" : "#047857";
+                            return (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 10,
+                                }}
+                              >
+                                <Progress
+                                  percent={pct}
+                                  showInfo={false}
+                                  strokeColor={barColor}
+                                  railColor="#e2e8f0"
+                                  size="small"
+                                  style={{ flex: 1, margin: 0 }}
+                                />
+                                <Text
+                                  strong
+                                  className="tabular-nums"
+                                  style={{
+                                    width: 40,
+                                    textAlign: "right",
+                                    fontSize: 12.5,
+                                    color: barColor,
+                                  }}
+                                >
+                                  {pct}%
+                                </Text>
+                              </div>
+                            );
+                          },
+                        },
+                        {
+                          title: "Aksi",
+                          key: "action",
+                          width: 110,
+                          align: "right" as const,
+                          render: (_, r) => (
+                            <Button
+                              size="small"
+                              onClick={() => handlePracticeTopic(r.topic)}
+                              style={{
+                                borderColor: "#cbd5e1",
+                                color: "#1b3f68",
+                                fontWeight: 600,
+                                borderRadius: 8,
+                              }}
+                            >
+                              Latih
+                            </Button>
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: "review",
+              label: `Review & Pembahasan (${sessionQuestions.length})`,
+              children: (
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  {/* Unified Review Toolbar */}
+                  <div
+                    className="no-print"
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #dbe2ea",
+                      borderRadius: 12,
+                      padding: "12px 16px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 12,
+                    }}
+                  >
+                    <Space size={8} wrap>
+                      {(["ALL", "TWK", "TIU", "TKP"] as const).map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => {
+                            setSubtestReviewFilter(s);
+                            setReviewPage(1);
+                          }}
+                          className={`filter-pill${subtestReviewFilter === s ? " is-active" : ""}`}
+                        >
+                          {s === "ALL" ? "Semua Subtes" : s}
+                        </button>
+                      ))}
+                    </Space>
+
+                    <Segmented
+                      value={filter}
+                      onChange={(val) => {
+                        setFilter(val as ReviewFilter);
+                        setReviewPage(1);
+                      }}
+                      options={[
+                        { label: "Semua", value: "all" },
+                        { label: "Perlu Evaluasi (<5)", value: "suboptimal" },
+                        { label: "Ditandai Ragu", value: "flagged" },
+                      ]}
+                    />
+                  </div>
+
+                  {filteredQuestions.length === 0 ? (
+                    <div
+                      style={{
+                        background: "#ffffff",
+                        border: "1px solid #dbe2ea",
+                        borderRadius: 14,
+                        padding: "40px 20px",
+                      }}
+                    >
+                      <Empty description="Tidak ada soal pada filter ini." />
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                        {paginatedReviewQuestions.map((q) => {
+                          const globalIndex = sessionQuestions.findIndex(
+                            (item) => item.id === q.id
+                          );
+                          const userLabel = session.answers[q.id];
+                          const userOpt = q.options.find((o) => o.label === userLabel);
+                          const bestOpt = q.options.find((o) => o.score === 5);
+                          const userScore = userOpt ? userOpt.score : 0;
+
+                          return (
+                            <Card key={q.id} style={{ borderRadius: 14 }}>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  flexWrap: "wrap",
+                                  gap: 8,
+                                  marginBottom: 14,
+                                  paddingBottom: 10,
+                                  borderBottom: "1px solid #e2e8f0",
+                                }}
+                              >
+                                <Space wrap>
+                                  <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+                                    Soal #{globalIndex + 1}
+                                  </Text>
+                                  <Tag color={SUBTEST_COLORS[q.subtest]} style={{ margin: 0 }}>
+                                    {q.subtest}
+                                  </Tag>
+                                  <Tag style={{ margin: 0 }}>{q.topic}</Tag>
+                                  {userScore === 5 ? (
+                                    <Tag icon={<CheckCircleFilled />} color="success" style={{ margin: 0 }}>
+                                      Optimal (+5)
+                                    </Tag>
+                                  ) : userLabel ? (
+                                    <Tag
+                                      icon={
+                                        q.subtest === "TKP" ? (
+                                          <WarningOutlined />
+                                        ) : (
+                                          <CloseCircleFilled />
+                                        )
+                                      }
+                                      color={q.subtest === "TKP" ? "warning" : "error"}
+                                      style={{ margin: 0 }}
+                                    >
+                                      Poin Anda: +{userScore}
+                                    </Tag>
+                                  ) : (
+                                    <Tag style={{ margin: 0 }}>Tidak Dijawab (0)</Tag>
+                                  )}
+                                </Space>
+
+                                <Button
+                                  className="no-print"
+                                  size="small"
+                                  type={bookmarkedIds.includes(q.id) ? "primary" : "default"}
+                                  ghost={bookmarkedIds.includes(q.id)}
+                                  icon={
+                                    bookmarkedIds.includes(q.id) ? (
+                                      <BookFilled />
+                                    ) : (
+                                      <BookOutlined />
+                                    )
+                                  }
+                                  style={{ width: 116, height: 30, justifyContent: "center" }}
+                                  onClick={() => toggleBookmark(q.id)}
+                                >
+                                  {bookmarkedIds.includes(q.id) ? "Tersimpan" : "Simpan"}
+                                </Button>
+                              </div>
+
+                              <Paragraph style={{ fontSize: 15.5, lineHeight: 1.65, marginBottom: 14, color: "#0f172a" }}>
+                                {q.prompt}
+                              </Paragraph>
+
+                              <QuestionPromptMedia question={q} compact />
+
+                              {q.options.some((o) => Boolean(o.svg)) ? (
+                                <div className="exam-options-figural-grid" style={{ marginBottom: 16 }}>
+                                  {q.options.map((opt) => {
+                                    const isUser = opt.label === userLabel;
+                                    const isBest = opt.score === 5;
+                                    let bg = "#ffffff";
+                                    let border = "1px solid #cbd5e1";
+
+                                    if (isBest) {
+                                      bg = "#ecfdf5";
+                                      border = "1px solid #16a34a";
+                                    } else if (isUser && !isBest) {
+                                      bg = "#fef2f2";
+                                      border = "1px solid #dc2626";
+                                    }
+
+                                    return (
+                                      <div
+                                        key={opt.label}
+                                        style={{
+                                          padding: 12,
+                                          borderRadius: 10,
+                                          background: bg,
+                                          border,
+                                          display: "flex",
+                                          flexDirection: "column",
+                                          alignItems: "center",
+                                          justifyContent: "space-between",
+                                          gap: 8,
+                                        }}
+                                      >
+                                        {opt.svg && (
+                                          <div
+                                            className="svg-container"
+                                            style={{
+                                              width: "100%",
+                                              display: "flex",
+                                              justifyContent: "center",
+                                            }}
+                                            dangerouslySetInnerHTML={{ __html: opt.svg }}
+                                          />
+                                        )}
+                                        <Space orientation="vertical" size={4} align="center">
+                                          <span className="exam-option-letter">{opt.label}</span>
+                                          <Space size={4} wrap style={{ justifyContent: "center" }}>
+                                            {isUser && (
+                                              <Tag color="blue" style={{ margin: 0 }}>
+                                                Pilihan Anda
+                                              </Tag>
+                                            )}
+                                            {isBest && (
+                                              <Tag color="green" style={{ margin: 0 }}>
+                                                Kunci (+5)
+                                              </Tag>
+                                            )}
+                                          </Space>
+                                        </Space>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <div className="exam-options-list" style={{ marginBottom: 16 }}>
+                                  {q.options.map((opt) => {
+                                    const isUser = opt.label === userLabel;
+                                    const isBest = opt.score === 5;
+                                    let bg = "#ffffff";
+                                    let border = "1px solid #cbd5e1";
+
+                                    if (isBest) {
+                                      bg = "#ecfdf5";
+                                      border = "1px solid #16a34a";
+                                    } else if (isUser && !isBest) {
+                                      bg = "#fef2f2";
+                                      border = "1px solid #dc2626";
+                                    }
+
+                                    return (
+                                      <div
+                                        key={opt.label}
+                                        style={{
+                                          padding: "10px 14px",
+                                          borderRadius: 10,
+                                          background: bg,
+                                          border,
+                                          display: "flex",
+                                          justifyContent: "space-between",
+                                          alignItems: "center",
+                                          gap: 12,
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: 12,
+                                            minWidth: 0,
+                                            flex: 1,
+                                          }}
+                                        >
+                                          <span
+                                            className="exam-option-letter"
+                                            style={
+                                              isBest
+                                                ? {
+                                                    backgroundColor: "#047857",
+                                                    borderColor: "#047857",
+                                                    color: "#ffffff",
+                                                  }
+                                                : isUser
+                                                ? {
+                                                    backgroundColor: "#dc2626",
+                                                    borderColor: "#dc2626",
+                                                    color: "#ffffff",
+                                                  }
+                                                : undefined
+                                            }
+                                          >
+                                            {opt.label}
+                                          </span>
+                                          <Text style={{ fontSize: 14.5, color: "#0f172a" }}>
+                                            {opt.text}
+                                          </Text>
+                                        </div>
+                                        <Space size={4} style={{ flexShrink: 0 }}>
+                                          {isUser && (
+                                            <Tag color="blue" style={{ margin: 0 }}>
+                                              Pilihan Anda
+                                            </Tag>
+                                          )}
+                                          {q.subtest === "TKP" ? (
+                                            <Tag color={isBest ? "green" : "default"} style={{ margin: 0 }}>
+                                              Bobot {opt.score}
+                                            </Tag>
+                                          ) : (
+                                            isBest && (
+                                              <Tag color="green" style={{ margin: 0 }}>
+                                                Kunci (+5)
+                                              </Tag>
+                                            )
+                                          )}
+                                        </Space>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {/* Clean Pembahasan Block */}
+                              <div
+                                style={{
+                                  background: "#f8fafc",
+                                  border: "1px solid #dbe2ea",
+                                  borderRadius: 10,
+                                  padding: "12px 14px",
+                                }}
+                              >
+                                <Text
+                                  strong
+                                  style={{
+                                    display: "block",
+                                    fontSize: 13,
+                                    color: "#1b3f68",
+                                    marginBottom: 4,
+                                  }}
+                                >
+                                  Pembahasan (Jawaban Terbaik: {bestOpt?.label})
+                                </Text>
+                                <Text style={{ fontSize: 13.5, color: "#334155", lineHeight: 1.6 }}>
+                                  {q.explanation}
+                                </Text>
+                              </div>
+                            </Card>
+                          );
+                        })}
+                      </div>
+
+                      {filteredQuestions.length > REVIEW_PAGE_SIZE && (
+                        <div
+                          className="no-print"
+                          style={{
+                            display: "flex",
+                            justifyContent: "center",
+                            paddingTop: 8,
+                          }}
+                        >
+                          <Pagination
+                            current={reviewPage}
+                            pageSize={REVIEW_PAGE_SIZE}
+                            total={filteredQuestions.length}
+                            showSizeChanger={false}
+                            onChange={(page) => {
+                              setReviewPage(page);
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+        />
       </Content>
     </Layout>
   );

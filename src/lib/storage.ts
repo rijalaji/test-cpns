@@ -145,8 +145,11 @@ export function createNewSession(params: {
   timed?: boolean;
   completeToSkd?: boolean;
 }): ExamSession {
+  const subtestOrder: Record<Subtest, number> = { TWK: 0, TIU: 1, TKP: 2 };
   const pkg = getManagedPackageById(params.packageId);
-  let selected = pkg.questions;
+  let selected = [...pkg.questions].sort(
+    (a, b) => subtestOrder[a.subtest] - subtestOrder[b.subtest]
+  );
   let title = `Simulasi Tryout SKD CAT (${pkg.name})`;
   let isFullSkdRun =
     pkg.questions.filter((q) => q.subtest === "TWK").length ===

@@ -53,9 +53,24 @@ function isBrowser(): boolean {
   return typeof window !== "undefined";
 }
 
+function handlePackageStorageEvent(event: StorageEvent): void {
+  if (event.key === null || event.key === PACKAGE_STORAGE_KEY) {
+    cachedRaw = undefined;
+    notify();
+  }
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  if (isBrowser() && listeners.size === 1) {
+    window.addEventListener("storage", handlePackageStorageEvent);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (isBrowser() && listeners.size === 0) {
+      window.removeEventListener("storage", handlePackageStorageEvent);
+    }
+  };
 }
 
 function notify(): void {
@@ -238,26 +253,58 @@ export function deleteCustomPackage(id: string): void {
 }
 
 export function addQuestionToPackage(packageId: string, question: Question): void {
+  addQuestionsToPackage(packageId, [question]);
+}
+
+function ensureUniqueQuestions(
+  existing: Question[],
+  incoming: Question[]
+): Question[] {
+  const seen = new Set(existing.map((q) => q.id));
+  const suffix = Date.now().toString(36);
+  return incoming.map((q, idx) => {
+    let nextId = q.id;
+    if (seen.has(nextId)) {
+      nextId = `${q.id}-${suffix}-${idx}`;
+    }
+    seen.add(nextId);
+    return nextId === q.id ? q : { ...q, id: nextId };
+  });
+}
+
+export function addQuestionsToPackage(
+  packageId: string,
+  questions: Question[]
+): void {
+  if (questions.length === 0) return;
   const state = readState();
   const customIdx = state.customPackages.findIndex((p) => p.id === packageId);
   if (customIdx >= 0) {
     const updated = [...state.customPackages];
+    const uniqueIncoming = ensureUniqueQuestions(
+      updated[customIdx].questions,
+      questions
+    );
     updated[customIdx] = {
       ...updated[customIdx],
-      questions: [...updated[customIdx].questions, question],
+      questions: [...updated[customIdx].questions, ...uniqueIncoming],
     };
     commitState({ ...state, customPackages: updated });
     return;
   }
 
   const prevOv = state.overrides[packageId] ?? {};
+  const uniqueIncoming = ensureUniqueQuestions(
+    getManagedPackageById(packageId).questions,
+    questions
+  );
   commitState({
     ...state,
     overrides: {
       ...state.overrides,
       [packageId]: {
         ...prevOv,
-        extraQuestions: [...(prevOv.extraQuestions ?? []), question],
+        extraQuestions: [...(prevOv.extraQuestions ?? []), ...uniqueIncoming],
       },
     },
   });

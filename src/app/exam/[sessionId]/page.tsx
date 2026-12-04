@@ -7,18 +7,15 @@ import {
   Layout,
   Typography,
   Card,
-  Row,
-  Col,
   Button,
   Tag,
   Space,
-  Radio,
   Drawer,
   Alert,
   Collapse,
+  Input,
   Spin,
   Result,
-  Segmented,
   Tooltip,
 } from "antd";
 import {
@@ -28,6 +25,7 @@ import {
   LeftOutlined,
   RightOutlined,
   CheckCircleOutlined,
+  CheckOutlined,
   AppstoreOutlined,
   HomeOutlined,
   BulbOutlined,
@@ -37,17 +35,20 @@ import {
   FullscreenExitOutlined,
   BookOutlined,
   BookFilled,
+  EditOutlined,
+  ReadOutlined,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
-import { getAllManagedQuestions } from "@/lib/package-store";
+import { useManagedPackages } from "@/lib/package-store";
 import { SUBTEST_COLORS, formatTime } from "@/lib/scoring";
 import { getSessionById, saveSession } from "@/lib/storage";
 import { useSession } from "@/lib/use-sessions";
-import { ExamSession, OptionLabel, Question } from "@/types/exam";
+import { ExamSession, OptionLabel, Question, Subtest } from "@/types/exam";
 
 const { Header, Content } = Layout;
 const { Title, Text, Paragraph } = Typography;
+const { TextArea } = Input;
 
 export default function ExamPage() {
   const params = useParams<{ sessionId: string }>();
@@ -56,11 +57,16 @@ export default function ExamPage() {
   const sessionId = params.sessionId;
 
   const { session, loading } = useSession(sessionId);
+  const managedPackages = useManagedPackages();
   const bookmarkedIds = useBookmarkedIds();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navFilter, setNavFilter] = useState<"all" | "unanswered" | "flagged">("all");
   const [hideTimer, setHideTimer] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [largeText, setLargeText] = useState(false);
+  const [scratchOpen, setScratchOpen] = useState(false);
+  const [scratchNotes, setScratchNotes] = useState("");
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -82,10 +88,17 @@ export default function ExamPage() {
     }
   };
 
-  const questionMap = useMemo(
-    () => new Map<string, Question>(getAllManagedQuestions().map((q) => [q.id, q])),
-    []
-  );
+  const questionMap = useMemo(() => {
+    const map = new Map<string, Question>();
+    for (const pkg of managedPackages) {
+      for (const q of pkg.questions) {
+        if (!map.has(q.id)) {
+          map.set(q.id, q);
+        }
+      }
+    }
+    return map;
+  }, [managedPackages]);
 
   const sessionQuestions = useMemo(() => {
     if (!session) return [];
@@ -153,7 +166,17 @@ export default function ExamPage() {
     [sessionId]
   );
 
-  // Keyboard shortcuts for CAT-like desktop speed: A-E / 1-5, ArrowLeft/Right, R
+  // Warn before accidental tab close/refresh during active timed CAT simulation
+  useEffect(() => {
+    if (!isTimedActive || session?.mode !== "tryout_cat") return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isTimedActive, session?.mode]);
+
+  // Keyboard shortcuts for CAT-like desktop speed: A-E / 1-5, ArrowLeft/Right, Enter, Backspace, R
   useEffect(() => {
     if (!session || session.status === "completed" || sessionQuestions.length === 0) {
       return;
@@ -185,6 +208,27 @@ export default function ExamPage() {
         e.preventDefault();
         const nextIdx = Math.min(sessionQuestions.length - 1, session.currentIndex + 1);
         updateAndSave((prev) => ({ ...prev, currentIndex: nextIdx }));
+        return;
+      }
+      if (
+        e.key === "Enter" &&
+        (target?.tagName !== "BUTTON" || target?.getAttribute("role") === "radio")
+      ) {
+        if (session.currentIndex < sessionQuestions.length - 1) {
+          e.preventDefault();
+          const nextIdx = session.currentIndex + 1;
+          updateAndSave((prev) => ({ ...prev, currentIndex: nextIdx }));
+        }
+        return;
+      }
+      if (e.key === "Backspace" || e.key === "Delete") {
+        e.preventDefault();
+        updateAndSave((prev) => {
+          if (!(activeQ.id in prev.answers)) return prev;
+          const nextAnswers = { ...prev.answers };
+          delete nextAnswers[activeQ.id];
+          return { ...prev, answers: nextAnswers };
+        });
         return;
       }
       if (key === "r" || key === "f") {
@@ -276,15 +320,39 @@ export default function ExamPage() {
   const answeredCount = Object.keys(session.answers).length;
   const flaggedCount = session.flaggedIds.length;
   const unansweredCount = sessionQuestions.length - answeredCount;
+  const progressPercent =
+    sessionQuestions.length > 0
+      ? Math.round((answeredCount / sessionQuestions.length) * 100)
+      : 0;
+
+  const subtestSections = (["TWK", "TIU", "TKP"] as Subtest[])
+    .map((sub) => {
+      const items = sessionQuestions
+        .map((q, idx) => ({ q, idx }))
+        .filter(({ q }) => q.subtest === sub);
+      if (items.length === 0) return null;
+      const answered = items.filter(({ q }) => Boolean(session.answers[q.id])).length;
+      const firstUnanswered = items.find(({ q }) => !session.answers[q.id])?.idx ?? items[0].idx;
+      return {
+        subtest: sub,
+        total: items.length,
+        answered,
+        unanswered: items.length - answered,
+        targetIndex: firstUnanswered,
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
   const handleSelectOption = (label: OptionLabel) => {
-    updateAndSave((prev) => ({
-      ...prev,
-      answers: {
-        ...prev.answers,
-        [currentQuestion.id]: label,
-      },
-    }));
+    updateAndSave((prev) => {
+      const nextAnswers = { ...prev.answers };
+      if (nextAnswers[currentQuestion.id] === label) {
+        delete nextAnswers[currentQuestion.id];
+      } else {
+        nextAnswers[currentQuestion.id] = label;
+      }
+      return { ...prev, answers: nextAnswers };
+    });
   };
 
   const handleToggleFlag = () => {
@@ -306,9 +374,27 @@ export default function ExamPage() {
   };
 
   const handleConfirmFinish = () => {
+    const missingBySubtest = subtestSections
+      .filter((s) => s.unanswered > 0)
+      .map((s) => `${s.subtest}: ${s.unanswered} kosong`)
+      .join(" · ");
+
     modal.confirm({
       title: "Akhiri Ujian Sekarang?",
-      content: `Anda telah menjawab ${answeredCount} dari ${sessionQuestions.length} soal (${unansweredCount} belum dijawab, ${flaggedCount} ditandai ragu-ragu).`,
+      content: (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span>
+            Anda telah menjawab <strong>{answeredCount}</strong> dari{" "}
+            <strong>{sessionQuestions.length}</strong> soal ({unansweredCount} belum dijawab,{" "}
+            {flaggedCount} ragu-ragu).
+          </span>
+          {missingBySubtest && (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              Rincian belum dijawab: {missingBySubtest}
+            </Text>
+          )}
+        </div>
+      ),
       okText: "Ya, Selesai & Lihat Nilai",
       cancelText: "Lanjut Mengerjakan",
       okType: "primary",
@@ -325,29 +411,112 @@ export default function ExamPage() {
         return true;
       });
 
+    const filterOptions: Array<{
+      key: "all" | "unanswered" | "flagged";
+      label: string;
+    }> = [
+      { key: "all", label: `Semua (${sessionQuestions.length})` },
+      { key: "unanswered", label: `Kosong (${unansweredCount})` },
+      { key: "flagged", label: `Ragu (${flaggedCount})` },
+    ];
+
     return (
       <div>
-        <Space wrap size={[6, 6]} style={{ marginBottom: 12 }}>
-          <Tag color="green" className="tabular-nums">Dijawab: {answeredCount}</Tag>
-          <Tag color="gold" className="tabular-nums">Ragu: {flaggedCount}</Tag>
-          <Tag className="tabular-nums">Kosong: {unansweredCount}</Tag>
-        </Space>
+        {subtestSections.length > 1 && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 6,
+              marginBottom: 10,
+              paddingBottom: 10,
+              borderBottom: "1px solid #f1f5f9",
+            }}
+          >
+            {subtestSections.map((sec) => {
+              const isActiveSubtest = currentQuestion.subtest === sec.subtest;
+              return (
+                <button
+                  key={sec.subtest}
+                  type="button"
+                  onClick={() => {
+                    setNavFilter("all");
+                    handleGoTo(sec.targetIndex);
+                  }}
+                  className="tabular-nums"
+                  style={{
+                    border: isActiveSubtest ? "1px solid #1b3f68" : "1px solid #dbe2ea",
+                    backgroundColor: isActiveSubtest ? "#eaf1f8" : "#f8fafc",
+                    color: isActiveSubtest ? "#1b3f68" : "#334155",
+                    borderRadius: 8,
+                    padding: "4px 8px",
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {sec.subtest} {sec.answered}/{sec.total}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: 10,
+          }}
+        >
+          <Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
+            Terjawab:{" "}
+            <Text strong style={{ color: "#047857" }}>
+              {answeredCount}
+            </Text>{" "}
+            / {sessionQuestions.length}
+          </Text>
+        </div>
 
-        <Segmented
-          block
-          size="small"
-          value={navFilter}
-          onChange={(val) => setNavFilter(val as "all" | "unanswered" | "flagged")}
-          style={{ marginBottom: 14 }}
-          options={[
-            { label: "Semua", value: "all" },
-            { label: `Belum (${unansweredCount})`, value: "unanswered" },
-            { label: `Ragu (${flaggedCount})`, value: "flagged" },
-          ]}
-        />
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 6,
+            marginBottom: 12,
+          }}
+        >
+          {filterOptions.map((opt) => {
+            const active = navFilter === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setNavFilter(opt.key)}
+                className="tabular-nums"
+                style={{
+                  border: active ? "1px solid #1b3f68" : "1px solid #cbd5e1",
+                  backgroundColor: active ? "#1b3f68" : "#ffffff",
+                  color: active ? "#ffffff" : "#334155",
+                  borderRadius: 999,
+                  padding: "4px 10px",
+                  fontSize: 12,
+                  fontWeight: active ? 600 : 500,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
 
         {filteredItems.length === 0 ? (
-          <Text type="secondary" style={{ display: "block", textAlign: "center", padding: "16px 0", fontSize: 13 }}>
+          <Text
+            type="secondary"
+            style={{ display: "block", textAlign: "center", padding: "16px 0", fontSize: 13 }}
+          >
             Tidak ada soal pada filter ini.
           </Text>
         ) : (
@@ -355,10 +524,10 @@ export default function ExamPage() {
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(5, 1fr)",
-              gap: 8,
-              maxHeight: 380,
+              gap: 6,
+              maxHeight: 344,
               overflowY: "auto",
-              paddingRight: 2,
+              padding: "2px 4px 2px 2px",
             }}
           >
             {filteredItems.map(({ q, idx }) => {
@@ -367,21 +536,21 @@ export default function ExamPage() {
               const isQFlagged = session.flaggedIds.includes(q.id);
 
               let bg = "#ffffff";
-              let borderColor = "#d9d9d9";
-              let color = "#1f2937";
+              let borderColor = "#cbd5e1";
+              let color = "#0f172a";
 
               if (isQFlagged) {
-                bg = "#fffbe6";
-                borderColor = "#faad14";
-                color = "#ad6800";
+                bg = "#fef3c7";
+                borderColor = "#f59e0b";
+                color = "#92400e";
               } else if (isQAnswered) {
-                bg = "#f6ffed";
-                borderColor = "#52c41a";
-                color = "#237804";
+                bg = "#ecfdf5";
+                borderColor = "#6ee7b7";
+                color = "#047857";
               }
 
               if (isCurrent) {
-                borderColor = "#1677ff";
+                borderColor = "#1b3f68";
               }
 
               return (
@@ -396,7 +565,7 @@ export default function ExamPage() {
                     color,
                     fontWeight: isCurrent ? 700 : 500,
                     padding: 0,
-                    height: 38,
+                    height: 36,
                   }}
                 >
                   {idx + 1}
@@ -411,399 +580,566 @@ export default function ExamPage() {
 
   const isCriticalTime = session.durationSeconds > 0 && session.remainingSeconds <= 120;
   const isWarningTime = session.durationSeconds > 0 && session.remainingSeconds <= 600;
-  const timerColor = isCriticalTime ? "error" : isWarningTime ? "warning" : "processing";
+  const timerStyle = isCriticalTime
+    ? { backgroundColor: "#fee2e2", borderColor: "#ef4444", color: "#991b1b" }
+    : isWarningTime
+    ? { backgroundColor: "#fef3c7", borderColor: "#f59e0b", color: "#92400e" }
+    : { backgroundColor: "#eff6ff", borderColor: "#bfdbfe", color: "#1e40af" };
 
   return (
-    <Layout style={{ minHeight: "100vh", background: "#f5f7fa" }}>
+    <Layout style={{ minHeight: "100dvh", background: "#f1f5f9" }}>
       <Header
         style={{
           background: "#fff",
-          borderBottom: "1px solid #e5e7eb",
-          padding: "0 16px",
+          borderBottom: "1px solid #dbe2ea",
+          padding: "10px 20px",
+          height: "auto",
+          minHeight: 60,
           display: "flex",
           alignItems: "center",
-          justifyContent: "space-between",
           position: "sticky",
           top: 0,
           zIndex: 20,
-          gap: 8,
           lineHeight: "normal",
         }}
       >
-        <Space size="small" align="center" style={{ minWidth: 0, lineHeight: "normal" }}>
-          <Button
-            icon={<HomeOutlined />}
-            size="small"
-            onClick={() => router.push("/")}
-            title="Kembali ke Beranda (Progres tersimpan)"
-          />
-          <Text strong ellipsis style={{ maxWidth: 220, lineHeight: 1.4 }}>
-            {session.title}
-          </Text>
-        </Space>
+        <div className="exam-header-inner">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              flex: "1 1 200px",
+              minWidth: 0,
+            }}
+          >
+            <Button
+              icon={<HomeOutlined />}
+              size="small"
+              onClick={() => router.push("/")}
+              aria-label="Kembali ke Beranda"
+              title="Kembali ke Beranda (Progres tersimpan)"
+            />
+            <Text strong ellipsis style={{ lineHeight: 1.4, color: "#0f172a" }}>
+              {session.title}
+            </Text>
+          </div>
 
-        <Space size="small">
-          {session.durationSeconds > 0 ? (
-            <Space size={4}>
-              <Tag
-                icon={<ClockCircleOutlined />}
-                color={timerColor}
-                className="tabular-nums"
-                style={{ fontSize: 14, padding: "4px 10px", margin: 0, fontWeight: 600 }}
+          <Space
+            size={6}
+            wrap
+            style={{ justifyContent: "flex-end", marginLeft: "auto" }}
+          >
+            {session.durationSeconds > 0 ? (
+              <Space size={2}>
+                <Tag
+                  icon={<ClockCircleOutlined />}
+                  className="tabular-nums"
+                  style={{
+                    ...timerStyle,
+                    fontSize: 13,
+                    padding: "3px 9px",
+                    margin: 0,
+                    fontWeight: 700,
+                    borderRadius: 999,
+                  }}
+                >
+                  {hideTimer && !isCriticalTime
+                    ? "Tersembunyi"
+                    : formatTime(session.remainingSeconds)}
+                </Tag>
+                <Tooltip title={hideTimer ? "Tampilkan Timer" : "Sembunyikan Timer"}>
+                  <Button
+                    size="small"
+                    type="text"
+                    aria-label={hideTimer ? "Tampilkan Timer" : "Sembunyikan Timer"}
+                    icon={hideTimer ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                    onClick={() => setHideTimer((v) => !v)}
+                  />
+                </Tooltip>
+              </Space>
+            ) : (
+              <Tag style={{ margin: 0 }}>Mode Santai</Tag>
+            )}
+
+            <Tooltip
+              title={
+                focusMode
+                  ? "Tampilkan Panel Navigasi Soal"
+                  : "Mode Fokus (Sembunyikan sidebar nomor)"
+              }
+            >
+              <Button
+                size="small"
+                type={focusMode ? "primary" : "default"}
+                ghost={focusMode}
+                className="exam-desktop-only"
+                icon={<ReadOutlined />}
+                onClick={() => setFocusMode((v) => !v)}
               >
-                {hideTimer && !isCriticalTime
-                  ? "Tersembunyi"
-                  : formatTime(session.remainingSeconds)}
-              </Tag>
-              <Tooltip title={hideTimer ? "Tampilkan Timer" : "Sembunyikan Timer"}>
-                <Button
-                  size="small"
-                  type="text"
-                  aria-label={hideTimer ? "Tampilkan Timer" : "Sembunyikan Timer"}
-                  icon={hideTimer ? <EyeOutlined /> : <EyeInvisibleOutlined />}
-                  onClick={() => setHideTimer((v) => !v)}
-                />
-              </Tooltip>
-            </Space>
-          ) : (
-            <Tag color="default" style={{ margin: 0 }}>
-              Mode Santai
-            </Tag>
-          )}
+                {focusMode ? "Keluar Fokus" : "Mode Fokus"}
+              </Button>
+            </Tooltip>
 
-          <Tooltip title={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh (Fullscreen)"}>
+            <Tooltip title={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh (Fullscreen)"}>
+              <Button
+                size="small"
+                className="exam-desktop-only"
+                icon={isFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                aria-label={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh"}
+                onClick={toggleFullscreen}
+              />
+            </Tooltip>
+
             <Button
               size="small"
-              icon={isFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
-              aria-label={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh"}
-              onClick={toggleFullscreen}
-            />
-          </Tooltip>
+              icon={<AppstoreOutlined />}
+              onClick={() => setDrawerOpen(true)}
+              className={focusMode ? "tabular-nums" : "mobile-nav-btn tabular-nums"}
+            >
+              {session.currentIndex + 1}/{sessionQuestions.length}
+            </Button>
 
-          <Button
-            icon={<AppstoreOutlined />}
-            onClick={() => setDrawerOpen(true)}
-            className="mobile-nav-btn"
-          >
-            {session.currentIndex + 1}/{sessionQuestions.length}
-          </Button>
+            <Button
+              size="small"
+              type="primary"
+              danger
+              icon={<CheckCircleOutlined />}
+              onClick={handleConfirmFinish}
+            >
+              Selesai
+            </Button>
+          </Space>
+        </div>
 
-          <Button
-            type="primary"
-            danger
-            icon={<CheckCircleOutlined />}
-            onClick={handleConfirmFinish}
-          >
-            Selesai
-          </Button>
-        </Space>
+        {/* Thin spatial progress bar */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: 0,
+            bottom: 0,
+            height: 3,
+            width: `${progressPercent}%`,
+            backgroundColor: "#1b3f68",
+            transition: "width 0.2s ease",
+          }}
+        />
       </Header>
 
       <Content
         style={{
-          padding: "20px 16px",
-          maxWidth: 1160,
+          padding: "20px 20px 40px",
           width: "100%",
-          margin: "0 auto",
         }}
       >
-        <Row gutter={[20, 20]}>
-          {/* Panel Soal Utama */}
-          <Col xs={24} lg={17}>
-            <Card>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 8,
-                  marginBottom: 16,
-                  paddingBottom: 12,
-                  borderBottom: "1px solid #f0f0f0",
-                }}
-              >
-                <Space wrap>
-                  <Title level={5} style={{ margin: 0 }}>
-                    Soal No. {session.currentIndex + 1}
-                  </Title>
-                  <Tag color={SUBTEST_COLORS[currentQuestion.subtest]}>
-                    {currentQuestion.subtest}
-                  </Tag>
-                  <Tag>{currentQuestion.topic}</Tag>
-                  <Tag color={currentQuestion.difficulty === "HOTS" ? "volcano" : "default"}>
-                    {currentQuestion.difficulty}
-                  </Tag>
-                </Space>
-
-                <Space size={8}>
-                  {isFlagged && (
-                    <Tag icon={<FlagFilled />} color="warning" style={{ margin: 0 }}>
-                      Ditandai Ragu-ragu
-                    </Tag>
-                  )}
-                  <Tooltip
-                    title={
-                      bookmarkedIds.includes(currentQuestion.id)
-                        ? "Hapus dari Soal Tersimpan"
-                        : "Simpan soal ini (Bookmark)"
-                    }
-                  >
-                    <Button
-                      size="small"
-                      type={bookmarkedIds.includes(currentQuestion.id) ? "primary" : "default"}
-                      ghost={bookmarkedIds.includes(currentQuestion.id)}
-                      icon={
-                        bookmarkedIds.includes(currentQuestion.id) ? (
-                          <BookFilled />
-                        ) : (
-                          <BookOutlined />
-                        )
-                      }
-                      onClick={() => toggleBookmark(currentQuestion.id)}
-                    >
-                      {bookmarkedIds.includes(currentQuestion.id) ? "Tersimpan" : "Simpan"}
-                    </Button>
-                  </Tooltip>
-                </Space>
-              </div>
-
-              <Paragraph style={{ fontSize: 16, lineHeight: 1.7, marginBottom: 20 }}>
-                {currentQuestion.prompt}
-              </Paragraph>
-
-              <QuestionPromptMedia question={currentQuestion} />
-
-              <Radio.Group
-                value={selectedAnswer}
-                onChange={(e) => handleSelectOption(e.target.value as OptionLabel)}
-                style={{ width: "100%" }}
-              >
-                {currentQuestion.options.some((o) => Boolean(o.svg)) ? (
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))",
-                      gap: 12,
-                      width: "100%",
-                    }}
-                  >
-                    {currentQuestion.options.map((opt) => {
-                      const isSelected = selectedAnswer === opt.label;
-                      return (
-                        <div
-                          key={opt.label}
-                          onClick={() => handleSelectOption(opt.label)}
-                          style={{
-                            padding: 12,
-                            borderRadius: 8,
-                            border: isSelected
-                              ? "2px solid #1677ff"
-                              : "1px solid #d9d9d9",
-                            background: isSelected ? "#e6f4ff" : "#ffffff",
-                            cursor: "pointer",
-                            transition: "all 0.15s ease",
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 10,
-                          }}
-                        >
-                          {opt.svg && (
-                            <div
-                              className="svg-container"
-                              style={{
-                                width: "100%",
-                                display: "flex",
-                                justifyContent: "center",
-                                alignItems: "center",
-                              }}
-                              dangerouslySetInnerHTML={{ __html: opt.svg }}
-                            />
-                          )}
-                          <Radio value={opt.label}>
-                            <Text strong>{opt.label}</Text>
-                          </Radio>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-                    {currentQuestion.options.map((opt) => {
-                      const isSelected = selectedAnswer === opt.label;
-                      return (
-                        <div
-                          key={opt.label}
-                          onClick={() => handleSelectOption(opt.label)}
-                          style={{
-                            padding: "12px 16px",
-                            borderRadius: 8,
-                            border: isSelected
-                              ? "2px solid #1677ff"
-                              : "1px solid #d9d9d9",
-                            background: isSelected ? "#e6f4ff" : "#ffffff",
-                            cursor: "pointer",
-                            transition: "all 0.15s ease",
-                          }}
-                        >
-                          <Radio value={opt.label} style={{ width: "100%" }}>
-                            <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                              <Text strong style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
-                                {opt.label}.
-                              </Text>
-                              <Text style={{ fontSize: 15 }}>{opt.text}</Text>
-                            </div>
-                          </Radio>
-                        </div>
-                      );
-                    })}
-                  </Space>
-                )}
-              </Radio.Group>
-
-              {/* Tombol Navigasi Bawah */}
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 12,
-                  marginTop: 28,
-                  paddingTop: 16,
-                  borderTop: "1px solid #f0f0f0",
-                }}
-              >
-                <Button
-                  icon={<LeftOutlined />}
-                  disabled={session.currentIndex === 0}
-                  onClick={() => handleGoTo(session.currentIndex - 1)}
+        <div className="exam-container">
+          <div className={`exam-grid${focusMode ? " is-focus" : ""}`}>
+            {/* Panel Soal Utama */}
+            <div>
+              <Card>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    marginBottom: 16,
+                    paddingBottom: 12,
+                    borderBottom: "1px solid #e2e8f0",
+                  }}
                 >
-                  Sebelumnya
-                </Button>
+                  <Space wrap>
+                    <Title level={5} style={{ margin: 0 }}>
+                      Soal No. {session.currentIndex + 1}
+                    </Title>
+                    <Tag color={SUBTEST_COLORS[currentQuestion.subtest]}>
+                      {currentQuestion.subtest}
+                    </Tag>
+                    {session.mode !== "tryout_cat" && (
+                      <>
+                        <Tag>{currentQuestion.topic}</Tag>
+                        <Tag
+                          color={currentQuestion.difficulty === "HOTS" ? "volcano" : "default"}
+                        >
+                          {currentQuestion.difficulty}
+                        </Tag>
+                      </>
+                    )}
+                  </Space>
 
-                <Space wrap>
+                  <Space size={8} wrap>
+                    {isFlagged && (
+                      <Tag
+                        icon={<FlagFilled />}
+                        style={{
+                          margin: 0,
+                          backgroundColor: "#fef3c7",
+                          borderColor: "#f59e0b",
+                          color: "#92400e",
+                          fontWeight: 600,
+                        }}
+                      >
+                        Ragu-ragu
+                      </Tag>
+                    )}
+
+                    <Tooltip title={largeText ? "Ukuran Teks Normal" : "Perbesar Teks Soal"}>
+                      <Button
+                        type={largeText ? "primary" : "default"}
+                        ghost={largeText}
+                        aria-pressed={largeText}
+                        style={{ height: 32, paddingInline: 10, fontWeight: 600 }}
+                        onClick={() => setLargeText((v) => !v)}
+                      >
+                        A+
+                      </Button>
+                    </Tooltip>
+
+                    <Tooltip title="Buka Coret-coretan Hitung">
+                      <Button
+                        icon={<EditOutlined />}
+                        type={scratchOpen ? "primary" : "default"}
+                        ghost={scratchOpen}
+                        style={{ height: 32 }}
+                        onClick={() => setScratchOpen(true)}
+                      >
+                        Coretan
+                      </Button>
+                    </Tooltip>
+
+                    <Tooltip
+                      title={
+                        bookmarkedIds.includes(currentQuestion.id)
+                          ? "Hapus dari Soal Tersimpan"
+                          : "Simpan soal ini (Bookmark)"
+                      }
+                    >
+                      <Button
+                        type={bookmarkedIds.includes(currentQuestion.id) ? "primary" : "default"}
+                        ghost={bookmarkedIds.includes(currentQuestion.id)}
+                        icon={
+                          bookmarkedIds.includes(currentQuestion.id) ? (
+                            <BookFilled />
+                          ) : (
+                            <BookOutlined />
+                          )
+                        }
+                        style={{ width: 126, height: 32, justifyContent: "center" }}
+                        onClick={() => toggleBookmark(currentQuestion.id)}
+                      >
+                        {bookmarkedIds.includes(currentQuestion.id) ? "Tersimpan" : "Simpan"}
+                      </Button>
+                    </Tooltip>
+                  </Space>
+                </div>
+
+                <Paragraph
+                  id="exam-question-prompt"
+                  style={{
+                    fontSize: largeText ? 18 : 16,
+                    lineHeight: 1.7,
+                    marginBottom: 20,
+                    color: "#0f172a",
+                  }}
+                >
+                  {currentQuestion.prompt}
+                </Paragraph>
+
+                <QuestionPromptMedia question={currentQuestion} />
+
+                <div role="radiogroup" aria-labelledby="exam-question-prompt">
+                  {currentQuestion.options.some((o) => Boolean(o.svg)) ? (
+                    <div className="exam-options-figural-grid">
+                      {currentQuestion.options.map((opt) => {
+                        const isSelected = selectedAnswer === opt.label;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            aria-label={`Pilihan ${opt.label}`}
+                            onClick={() => handleSelectOption(opt.label)}
+                            className={`exam-option-card exam-option-card--figural${
+                              isSelected ? " is-selected" : ""
+                            }`}
+                          >
+                            {opt.svg && (
+                              <div
+                                className="svg-container"
+                                style={{
+                                  width: "100%",
+                                  display: "flex",
+                                  justifyContent: "center",
+                                  alignItems: "center",
+                                }}
+                                dangerouslySetInnerHTML={{ __html: opt.svg }}
+                              />
+                            )}
+                            <span
+                              style={{
+                                position: "relative",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                              }}
+                            >
+                              <span className="exam-option-letter">{opt.label}</span>
+                              <CheckOutlined
+                                aria-hidden="true"
+                                style={{
+                                  position: "absolute",
+                                  left: "calc(100% + 6px)",
+                                  color: "#1b3f68",
+                                  fontSize: 13,
+                                  opacity: isSelected ? 1 : 0,
+                                }}
+                              />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="exam-options-list">
+                      {currentQuestion.options.map((opt) => {
+                        const isSelected = selectedAnswer === opt.label;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            onClick={() => handleSelectOption(opt.label)}
+                            className={`exam-option-card${isSelected ? " is-selected" : ""}`}
+                          >
+                            <span
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 12,
+                                minWidth: 0,
+                                flex: 1,
+                              }}
+                            >
+                              <span className="exam-option-letter">{opt.label}</span>
+                              <span
+                                style={{
+                                  fontSize: largeText ? 16.5 : 15,
+                                  lineHeight: 1.55,
+                                  color: "#0f172a",
+                                }}
+                              >
+                                {opt.text}
+                              </span>
+                            </span>
+                            <CheckOutlined
+                              aria-hidden="true"
+                              style={{
+                                color: "#1b3f68",
+                                fontSize: 14,
+                                flexShrink: 0,
+                                opacity: isSelected ? 1 : 0,
+                              }}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Tombol Navigasi Bawah */}
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 12,
+                    marginTop: 20,
+                    paddingTop: 16,
+                    borderTop: "1px solid #e2e8f0",
+                  }}
+                >
                   <Button
-                    icon={isFlagged ? <FlagFilled /> : <FlagOutlined />}
-                    onClick={handleToggleFlag}
-                    style={
-                      isFlagged
-                        ? { borderColor: "#faad14", color: "#ad6800", background: "#fffbe6" }
-                        : undefined
-                    }
+                    icon={<LeftOutlined />}
+                    disabled={session.currentIndex === 0}
+                    onClick={() => handleGoTo(session.currentIndex - 1)}
+                    style={{ height: 38, minWidth: 138 }}
                   >
-                    {isFlagged ? "Hapus Ragu" : "Ragu-ragu"}
+                    Sebelumnya
                   </Button>
 
-                  {session.currentIndex < sessionQuestions.length - 1 ? (
+                  <Space size={8} wrap>
                     <Button
-                      type="primary"
-                      icon={<RightOutlined />}
-                      iconPlacement="end"
-                      onClick={() => handleGoTo(session.currentIndex + 1)}
-                    >
-                      Simpan & Lanjutkan
-                    </Button>
-                  ) : (
-                    <Button
-                      type="primary"
-                      icon={<CheckCircleOutlined />}
-                      onClick={handleConfirmFinish}
-                    >
-                      Selesai Ujian
-                    </Button>
-                  )}
-                </Space>
-              </div>
-
-              <Text type="secondary" style={{ display: "block", fontSize: 12, marginTop: 12 }}>
-                Pintasan keyboard: <Text code>A–E</Text> / <Text code>1–5</Text> pilih jawaban ·{" "}
-                <Text code>←</Text> <Text code>→</Text> pindah soal · <Text code>R</Text> ragu-ragu
-              </Text>
-
-              {/* Fitur Bedah Soal Cepat khusus Mode Latihan Santai */}
-              {session.mode !== "tryout_cat" && (
-                <div style={{ marginTop: 20 }}>
-                  <Collapse
-                    size="small"
-                    items={[
-                      {
-                        key: "hint",
-                        label: (
-                          <Space>
-                            <BulbOutlined style={{ color: "#faad14" }} />
-                            <Text strong>Lihat Pembahasan Cepat (Mode Latihan)</Text>
-                          </Space>
-                        ),
-                        children: (
-                          <Alert
-                            type="info"
-                            title={
-                              currentQuestion.subtest === "TKP"
-                                ? `Opsi Bobot Tertinggi (5): ${
-                                    currentQuestion.options.find((o) => o.score === 5)?.label
-                                  }`
-                                : `Jawaban Benar: ${
-                                    currentQuestion.options.find((o) => o.score === 5)?.label
-                                  }`
+                      icon={isFlagged ? <FlagFilled /> : <FlagOutlined />}
+                      onClick={handleToggleFlag}
+                      style={
+                        isFlagged
+                          ? {
+                              height: 38,
+                              minWidth: 138,
+                              borderColor: "#f59e0b",
+                              color: "#92400e",
+                              background: "#fef3c7",
+                              fontWeight: 600,
                             }
-                            description={currentQuestion.explanation}
-                          />
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-              )}
-            </Card>
-          </Col>
+                          : { height: 38, minWidth: 138 }
+                      }
+                    >
+                      {isFlagged ? "Hapus Ragu" : "Ragu-ragu"}
+                    </Button>
 
-          {/* Sidebar Navigasi Nomor (Desktop) */}
-          <Col xs={0} lg={7}>
-            <Card
-              title={`Navigasi Soal (${sessionQuestions.length})`}
-              size="small"
-              style={{ position: "sticky", top: 76 }}
-            >
-              {renderNumberGrid()}
-              <Button
-                type="primary"
-                danger
-                block
-                style={{ marginTop: 20 }}
-                icon={<CheckCircleOutlined />}
-                onClick={handleConfirmFinish}
+                    {session.currentIndex < sessionQuestions.length - 1 ? (
+                      <Button
+                        type="primary"
+                        icon={<RightOutlined />}
+                        iconPlacement="end"
+                        onClick={() => handleGoTo(session.currentIndex + 1)}
+                        style={{ height: 38, minWidth: 176 }}
+                      >
+                        Simpan & Lanjutkan
+                      </Button>
+                    ) : (
+                      <Button
+                        type="primary"
+                        icon={<CheckCircleOutlined />}
+                        onClick={handleConfirmFinish}
+                        style={{ height: 38, minWidth: 176 }}
+                      >
+                        Selesai Ujian
+                      </Button>
+                    )}
+                  </Space>
+                </div>
+
+                <div className="exam-shortcut-bar">
+                  <span className="exam-shortcut-group">
+                    <kbd className="exam-kbd">A–E</kbd>
+                    <span>/</span>
+                    <kbd className="exam-kbd">1–5</kbd>
+                    <span>Pilih</span>
+                    <span>·</span>
+                    <kbd className="exam-kbd">Del</kbd>
+                    <span>Hapus</span>
+                  </span>
+                  <span className="exam-shortcut-group">
+                    <kbd className="exam-kbd">←</kbd>
+                    <kbd className="exam-kbd">→</kbd>
+                    <span>/</span>
+                    <kbd className="exam-kbd">Enter</kbd>
+                    <span>Pindah soal</span>
+                  </span>
+                  <span className="exam-shortcut-group">
+                    <kbd className="exam-kbd">R</kbd>
+                    <span>Tandai ragu-ragu</span>
+                  </span>
+                </div>
+
+                {/* Fitur Bedah Soal Cepat khusus Mode Latihan Santai */}
+                {session.mode !== "tryout_cat" && (
+                  <div style={{ marginTop: 20 }}>
+                    <Collapse
+                      size="small"
+                      items={[
+                        {
+                          key: "hint",
+                          label: (
+                            <Space>
+                              <BulbOutlined style={{ color: "#faad14" }} />
+                              <Text strong>Lihat Pembahasan Cepat (Mode Latihan)</Text>
+                            </Space>
+                          ),
+                          children: (
+                            <Alert
+                              type="info"
+                              title={
+                                currentQuestion.subtest === "TKP"
+                                  ? `Opsi Bobot Tertinggi (5): ${
+                                      currentQuestion.options.find((o) => o.score === 5)?.label
+                                    }`
+                                  : `Jawaban Benar: ${
+                                      currentQuestion.options.find((o) => o.score === 5)?.label
+                                    }`
+                              }
+                              description={currentQuestion.explanation}
+                            />
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            {/* Sidebar Navigasi Nomor (Desktop) */}
+            <div className={`exam-sidebar${focusMode ? " is-hidden" : ""}`}>
+              <Card
+                title={`Navigasi Soal (${sessionQuestions.length})`}
+                size="small"
+                style={{ position: "sticky", top: 76 }}
               >
-                Akhiri & Hitung Nilai
-              </Button>
-            </Card>
-          </Col>
-        </Row>
+                {renderNumberGrid()}
+              </Card>
+            </div>
+          </div>
+        </div>
       </Content>
 
-      {/* Drawer Navigasi Nomor (Mobile) */}
+      {/* Drawer Navigasi Nomor (Mobile & Mode Fokus) */}
       <Drawer
         title={`Navigasi Soal (${sessionQuestions.length})`}
         placement="right"
         onClose={() => setDrawerOpen(false)}
         open={drawerOpen}
-        size={300}
+        size={320}
       >
         {renderNumberGrid()}
         <Button
           type="primary"
           danger
           block
-          style={{ marginTop: 20 }}
+          style={{ marginTop: 20, height: 38 }}
           icon={<CheckCircleOutlined />}
           onClick={() => {
             setDrawerOpen(false);
             handleConfirmFinish();
           }}
         >
-          Akhiri & Hitung Nilai
+          Akhiri &amp; Hitung Nilai
+        </Button>
+      </Drawer>
+
+      {/* Drawer Coret-coretan Hitung */}
+      <Drawer
+        title="Coret-coretan Hitung (TIU / Catatan)"
+        placement="right"
+        onClose={() => setScratchOpen(false)}
+        open={scratchOpen}
+        size={340}
+      >
+        <Text type="secondary" style={{ display: "block", fontSize: 12.5, marginBottom: 10 }}>
+          Gunakan ruang ini untuk menghitung deret angka, perbandingan, atau logika silogisme
+          tanpa berpindah tab.
+        </Text>
+        <TextArea
+          rows={12}
+          value={scratchNotes}
+          onChange={(e) => setScratchNotes(e.target.value)}
+          placeholder="Tulis perhitungan atau catatan Anda di sini..."
+          style={{ fontSize: 14 }}
+        />
+        <Button
+          block
+          style={{ marginTop: 12 }}
+          disabled={!scratchNotes}
+          onClick={() => setScratchNotes("")}
+        >
+          Bersihkan Coretan
         </Button>
       </Drawer>
     </Layout>
