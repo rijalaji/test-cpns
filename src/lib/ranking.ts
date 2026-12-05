@@ -39,3 +39,65 @@ export function estimateNationalRank(totalScore: number): NationalRankEstimate {
     deltaFromAverage: totalScore - nationalAverage,
   };
 }
+
+export interface LeaderboardEntry {
+  id: string;
+  rank: number;
+  name: string;
+  twk: number;
+  tiu: number;
+  tkp: number;
+  totalScore: number;
+  passedPg: boolean;
+  isCurrentUser?: boolean;
+}
+
+const SIMULATED_LEADERBOARD_POOL: Omit<LeaderboardEntry, "rank">[] = [
+  { id: "sim-1", name: "Alya Putri", twk: 120, tiu: 155, tkp: 198, totalScore: 473, passedPg: true },
+  { id: "sim-2", name: "Bagas Pratama", twk: 115, tiu: 145, tkp: 194, totalScore: 454, passedPg: true },
+  { id: "sim-3", name: "Citra Lestari", twk: 110, tiu: 140, tkp: 191, totalScore: 441, passedPg: true },
+  { id: "sim-4", name: "Dimas Saputra", twk: 100, tiu: 130, tkp: 186, totalScore: 416, passedPg: true },
+  { id: "sim-5", name: "Eka Wijaya", twk: 95, tiu: 120, tkp: 182, totalScore: 397, passedPg: true },
+  { id: "sim-6", name: "Farhan Hakim", twk: 85, tiu: 110, tkp: 176, totalScore: 371, passedPg: true },
+  { id: "sim-7", name: "Gita Permata", twk: 75, tiu: 95, tkp: 170, totalScore: 340, passedPg: true },
+  { id: "sim-8", name: "Hendra Kusuma", twk: 60, tiu: 85, tkp: 162, totalScore: 307, passedPg: false },
+];
+
+/**
+ * Builds a simulated leaderboard sorted by SKD total score and official
+ * BKN tie-breaker order (TKP -> TIU -> TWK). Marked as dummy data in the UI.
+ */
+export function buildSimulatedLeaderboard(params: {
+  userName: string;
+  twk: number;
+  tiu: number;
+  tkp: number;
+  totalScore: number;
+  passedPg: boolean;
+}): LeaderboardEntry[] {
+  const combined: Omit<LeaderboardEntry, "rank">[] = [
+    ...SIMULATED_LEADERBOARD_POOL,
+    {
+      id: "current-user",
+      name: params.userName || "Anda",
+      twk: params.twk,
+      tiu: params.tiu,
+      tkp: params.tkp,
+      totalScore: params.totalScore,
+      passedPg: params.passedPg,
+      isCurrentUser: true,
+    },
+  ];
+
+  combined.sort((a, b) => {
+    if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+    if (b.tkp !== a.tkp) return b.tkp - a.tkp;
+    if (b.tiu !== a.tiu) return b.tiu - a.tiu;
+    return b.twk - a.twk;
+  });
+
+  return combined.map((item, idx) => ({
+    ...item,
+    rank: idx + 1,
+  }));
+}

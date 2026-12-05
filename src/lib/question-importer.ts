@@ -67,7 +67,7 @@ function buildOptionsFromTexts(
         return { label, text, score: tkpScores[label]! };
       }
       // Assign distinct 5..1 scores with bestLabel = 5
-      const offset = (idx - (bestIndex >= 0 ? bestIndex : 0) + 5) % 5;
+      const offset = (idx - (bestIndex >= 0 ? bestIndex : 2) + 5) % 5;
       return { label, text, score: 5 - offset };
     }
     return { label, text, score: label === bestLabel ? 5 : 0 };

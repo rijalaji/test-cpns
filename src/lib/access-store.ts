@@ -1,6 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import {
+  getDeviceId,
+  getScopedStorageKey,
+  getSupabaseClient,
+  onOwnerChange,
+  runSupabaseWrite,
+} from "@/lib/supabase";
 
 const ACCESS_STORAGE_KEY = "cpns_access_control_v1";
 
@@ -34,9 +41,17 @@ const DEFAULT_STATE: AccessState = {
   ],
 };
 
+let cachedStorageKey: string | undefined;
 let cachedRaw: string | null | undefined;
 let cachedState: AccessState = DEFAULT_STATE;
 const listeners = new Set<() => void>();
+
+onOwnerChange(() => {
+  cachedStorageKey = undefined;
+  cachedRaw = undefined;
+  cachedState = DEFAULT_STATE;
+  notify();
+});
 
 function isBrowser(): boolean {
   return typeof window !== "undefined";
@@ -53,8 +68,10 @@ function notify(): void {
 
 function readState(): AccessState {
   if (!isBrowser()) return DEFAULT_STATE;
-  const raw = window.localStorage.getItem(ACCESS_STORAGE_KEY);
-  if (raw === cachedRaw) return cachedState;
+  const scopedKey = getScopedStorageKey(ACCESS_STORAGE_KEY);
+  const raw = window.localStorage.getItem(scopedKey);
+  if (scopedKey === cachedStorageKey && raw === cachedRaw) return cachedState;
+  cachedStorageKey = scopedKey;
   cachedRaw = raw;
   if (!raw) {
     cachedState = DEFAULT_STATE;
@@ -81,8 +98,10 @@ function readState(): AccessState {
 
 function commitState(next: AccessState): void {
   if (!isBrowser()) return;
+  const scopedKey = getScopedStorageKey(ACCESS_STORAGE_KEY);
   const raw = JSON.stringify(next);
-  window.localStorage.setItem(ACCESS_STORAGE_KEY, raw);
+  window.localStorage.setItem(scopedKey, raw);
+  cachedStorageKey = scopedKey;
   cachedRaw = raw;
   cachedState = next;
   notify();
@@ -106,6 +125,23 @@ export function isPackageLockedForUser(
   );
 }
 
+export function hydrateAccessFromRemote(remote: {
+  lockedPackageIds: string[];
+  unlockedPackageIds: string[];
+  vouchers: VoucherCode[];
+}): void {
+  if (!isBrowser()) return;
+  const current = readState();
+  const mergedUnlocked = Array.from(
+    new Set([...current.unlockedPackageIds, ...remote.unlockedPackageIds])
+  );
+  commitState({
+    lockedPackageIds: remote.lockedPackageIds,
+    unlockedPackageIds: mergedUnlocked,
+    vouchers: remote.vouchers.length > 0 ? remote.vouchers : current.vouchers,
+  });
+}
+
 export function setPackagePaidStatus(packageId: string, isPaid: boolean): void {
   const state = readState();
   const locked = new Set(state.lockedPackageIds);
@@ -115,6 +151,17 @@ export function setPackagePaidStatus(packageId: string, isPaid: boolean): void {
     locked.delete(packageId);
   }
   commitState({ ...state, lockedPackageIds: Array.from(locked) });
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    void runSupabaseWrite(
+      "package:is_paid",
+      sb
+        .from("packages")
+        .update({ is_paid: isPaid, updated_at: new Date().toISOString() })
+        .eq("id", packageId)
+    );
+  }
 }
 
 export function addVoucherCode(input: {
@@ -126,18 +173,28 @@ export function addVoucherCode(input: {
   const normalized = input.code.trim().toUpperCase();
   if (!normalized) return;
   const filtered = state.vouchers.filter((v) => v.code !== normalized);
+  const newVoucher: VoucherCode = {
+    code: normalized,
+    label: input.label.trim() || "Akses Paket Premium",
+    packageIds: input.packageIds ?? [],
+    createdAt: Date.now(),
+  };
   commitState({
     ...state,
-    vouchers: [
-      {
-        code: normalized,
-        label: input.label.trim() || "Akses Paket Premium",
-        packageIds: input.packageIds ?? [],
-        createdAt: Date.now(),
-      },
-      ...filtered,
-    ],
+    vouchers: [newVoucher, ...filtered],
   });
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    void runSupabaseWrite(
+      "voucher:upsert",
+      sb.from("vouchers").upsert({
+        code: newVoucher.code,
+        label: newVoucher.label,
+        package_ids: newVoucher.packageIds,
+      })
+    );
+  }
 }
 
 export function deleteVoucherCode(code: string): void {
@@ -146,6 +203,14 @@ export function deleteVoucherCode(code: string): void {
     ...state,
     vouchers: state.vouchers.filter((v) => v.code !== code),
   });
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    void runSupabaseWrite(
+      "voucher:delete",
+      sb.from("vouchers").delete().eq("code", code)
+    );
+  }
 }
 
 export function redeemVoucherCode(rawCode: string): {
@@ -164,8 +229,20 @@ export function redeemVoucherCode(rawCode: string): {
 
   const targets =
     found.packageIds.length === 0 ? state.lockedPackageIds : found.packageIds;
-  const unlocked = new Set([...state.unlockedPackageIds, ...targets]);
-  commitState({ ...state, unlockedPackageIds: Array.from(unlocked) });
+  const unlocked = Array.from(new Set([...state.unlockedPackageIds, ...targets]));
+  commitState({ ...state, unlockedPackageIds: unlocked });
+
+  const sb = getSupabaseClient();
+  if (sb) {
+    void runSupabaseWrite(
+      "profile:unlock",
+      sb.from("user_profiles").upsert({
+        device_id: getDeviceId(),
+        unlocked_package_ids: unlocked,
+        updated_at: new Date().toISOString(),
+      })
+    );
+  }
 
   return {
     ok: true,

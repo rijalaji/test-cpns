@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { App, ConfigProvider } from "antd";
 import idID from "antd/locale/id_ID";
+import { SupabaseSyncBootstrap } from "@/components/SupabaseSyncBootstrap";
 import "./globals.css";
 
 const jakartaSans = Plus_Jakarta_Sans({
@@ -41,6 +42,9 @@ export default function RootLayout({
                 colorBgContainer: "#ffffff",
                 colorBorderSecondary: "#dbe2ea",
                 borderRadius: 10,
+                controlHeight: 38,
+                controlHeightSM: 32,
+                controlHeightLG: 44,
                 fontFamily: `${jakartaSans.style.fontFamily}, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`,
               },
               components: {
@@ -50,7 +54,23 @@ export default function RootLayout({
                 Button: {
                   borderRadius: 10,
                   controlHeight: 38,
+                  controlHeightSM: 32,
                   controlHeightLG: 44,
+                },
+                Input: {
+                  borderRadius: 10,
+                  controlHeight: 38,
+                  controlHeightSM: 32,
+                },
+                InputNumber: {
+                  borderRadius: 10,
+                  controlHeight: 38,
+                  controlHeightSM: 32,
+                },
+                Select: {
+                  borderRadius: 10,
+                  controlHeight: 38,
+                  controlHeightSM: 32,
                 },
                 Segmented: {
                   trackBg: "#f1f5f9",
@@ -59,7 +79,10 @@ export default function RootLayout({
               },
             }}
           >
-            <App>{children}</App>
+            <App>
+              <SupabaseSyncBootstrap />
+              {children}
+            </App>
           </ConfigProvider>
         </AntdRegistry>
       </body>

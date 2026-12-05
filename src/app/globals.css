@@ -405,6 +405,115 @@ body {
   }
 }
 
+/* Shared Primary & Resume Gradient CTA Buttons (single source of truth) */
+.btn-primary-gradient.ant-btn {
+  background: linear-gradient(135deg, #1b3f68 0%, #2b6cb0 100%) !important;
+  border: none !important;
+  color: #ffffff !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 12px rgba(27, 63, 104, 0.22);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.btn-primary-gradient.ant-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 16px rgba(27, 63, 104, 0.28);
+  transform: translateY(-1px);
+}
+
+.btn-success-gradient.ant-btn {
+  background: linear-gradient(135deg, #047857 0%, #10b981 100%) !important;
+  border: none !important;
+  color: #ffffff !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.22);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.btn-success-gradient.ant-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 6px 16px rgba(4, 120, 87, 0.28);
+  transform: translateY(-1px);
+}
+
+/* Improve contrast for unchecked Ant Design Switch labels */
+.ant-switch:not(.ant-switch-checked) {
+  background-color: #64748b;
+}
+
+.ant-switch:not(.ant-switch-checked):hover:not(.ant-switch-disabled) {
+  background-color: #475569;
+}
+
+/* 2-column responsive grid for Drilling Topik */
+.topic-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .topic-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 575px) {
+  .mobile-cta-btn {
+    width: 100% !important;
+  }
+}
+
+.result-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (min-width: 992px) {
+  .result-summary-grid.has-sidebar {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+
+  .result-leaderboard-aside {
+    position: sticky;
+    top: 76px;
+  }
+}
+
+.analytics-weakness-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 20px;
+  align-items: center;
+}
+
+@media (min-width: 768px) {
+  .analytics-weakness-row {
+    grid-template-columns: minmax(0, 1fr) 240px auto;
+    gap: 12px 20px;
+  }
+}
+
+.auth-split-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .auth-split-shell {
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

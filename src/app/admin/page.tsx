@@ -21,6 +21,8 @@ import {
   InputNumber,
   Empty,
   Spin,
+  Card,
+  Result,
 } from "antd";
 import {
   ArrowLeftOutlined,
@@ -38,6 +40,7 @@ import {
   UploadOutlined,
   FileTextOutlined,
   CheckCircleOutlined,
+  SafetyCertificateOutlined,
 } from "@ant-design/icons";
 import {
   addVoucherCode,
@@ -45,8 +48,10 @@ import {
   setPackagePaidStatus,
   useAccessState,
 } from "@/lib/access-store";
+import { useAuthState } from "@/lib/auth-store";
 import { countPackageSubtests } from "@/lib/packages";
 import {
+  MAX_QUESTIONS_PER_PACKAGE,
   addQuestionToPackage,
   addQuestionsToPackage,
   copyQuestionsToPackage,
@@ -95,6 +100,7 @@ function getNextPackageTemplateName(existingNames: string[]): string {
 export default function AdminPage() {
   const router = useRouter();
   const { message } = AntdApp.useApp();
+  const auth = useAuthState();
   const packages = useManagedPackages();
   const accessState = useAccessState();
 
@@ -229,7 +235,13 @@ export default function AdminPage() {
       explanation: String(values.explanation).trim(),
     };
 
-    addQuestionToPackage(activePackage.id, newQuestion);
+    const added = addQuestionToPackage(activePackage.id, newQuestion);
+    if (!added) {
+      message.warning(
+        `${activePackage.name} sudah mencapai batas maksimal ${MAX_QUESTIONS_PER_PACKAGE} soal.`
+      );
+      return;
+    }
     message.success(`Soal baru ditambahkan ke ${activePackage.name}`);
     questionForm.resetFields();
     setQuestionModalOpen(false);
@@ -244,8 +256,18 @@ export default function AdminPage() {
       message.warning("Pilih minimal 1 soal terlebih dahulu");
       return;
     }
-    copyQuestionsToPackage(activePackage.id, picked);
-    message.success(`${picked.length} soal disalin ke ${activePackage.name}`);
+    const { added, skipped } = copyQuestionsToPackage(activePackage.id, picked);
+    if (added === 0) {
+      message.warning(
+        `Tidak ada soal ditambahkan (sudah ada atau mencapai batas ${MAX_QUESTIONS_PER_PACKAGE} soal).`
+      );
+      return;
+    }
+    message.success(
+      skipped > 0
+        ? `${added} soal disalin ke ${activePackage.name} (${skipped} dilewati karena duplikat / batas ${MAX_QUESTIONS_PER_PACKAGE} soal)`
+        : `${added} soal disalin ke ${activePackage.name}`
+    );
     setCopySelectedIds([]);
     setCopyModalOpen(false);
   };
@@ -353,9 +375,20 @@ export default function AdminPage() {
       message.warning("Belum ada soal valid yang siap diimpor");
       return;
     }
-    addQuestionsToPackage(activePackage.id, parsedImport.questions);
+    const { added, skipped } = addQuestionsToPackage(
+      activePackage.id,
+      parsedImport.questions
+    );
+    if (added === 0) {
+      message.warning(
+        `${activePackage.name} sudah mencapai batas maksimal ${MAX_QUESTIONS_PER_PACKAGE} soal.`
+      );
+      return;
+    }
     message.success(
-      `${parsedImport.questions.length} soal berhasil ditambahkan ke ${activePackage.name}`
+      skipped > 0
+        ? `${added} soal diimpor ke ${activePackage.name} (${skipped} dilewati karena batas maksimal ${MAX_QUESTIONS_PER_PACKAGE} soal)`
+        : `${added} soal berhasil ditambahkan ke ${activePackage.name}`
     );
     setRawImportText("");
     setImportSourceLabel("");
@@ -383,9 +416,20 @@ export default function AdminPage() {
       message.warning("Tentukan minimal 1 jumlah soal untuk di-generate");
       return;
     }
-    addQuestionsToPackage(activePackage.id, generatedPreview);
+    const { added, skipped } = addQuestionsToPackage(
+      activePackage.id,
+      generatedPreview
+    );
+    if (added === 0) {
+      message.warning(
+        `${activePackage.name} sudah mencapai batas maksimal ${MAX_QUESTIONS_PER_PACKAGE} soal.`
+      );
+      return;
+    }
     message.success(
-      `${generatedPreview.length} soal otomatis ditambahkan ke ${activePackage.name}`
+      skipped > 0
+        ? `${added} soal otomatis ditambahkan ke ${activePackage.name} (${skipped} dilewati karena batas ${MAX_QUESTIONS_PER_PACKAGE} soal)`
+        : `${added} soal otomatis ditambahkan ke ${activePackage.name}`
     );
     setGenerateModalOpen(false);
   };
@@ -400,6 +444,74 @@ export default function AdminPage() {
       message.warning("Clipboard tidak tersedia di browser ini");
     }
   };
+
+  if (auth.loading) {
+    return (
+      <Layout style={{ minHeight: "100dvh", background: "#f8fafc", display: "grid", placeItems: "center" }}>
+        <Space orientation="vertical" align="center" size={12}>
+          <Spin size="large" />
+          <Text type="secondary">Memverifikasi hak akses administrator...</Text>
+        </Space>
+      </Layout>
+    );
+  }
+
+  if (!auth.isAuthenticated || !auth.isAdmin) {
+    return (
+      <Layout style={{ minHeight: "100dvh", background: "#f8fafc" }}>
+        <Header
+          style={{
+            background: "#ffffff",
+            borderBottom: "1px solid #e2e8f0",
+            paddingInline: 20,
+            height: 60,
+            display: "flex",
+            alignItems: "center",
+          }}
+        >
+          <div style={{ width: "100%", maxWidth: 960, marginInline: "auto" }}>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => router.push("/")}>
+              Beranda
+            </Button>
+          </div>
+        </Header>
+        <Content
+          style={{
+            width: "100%",
+            maxWidth: 640,
+            marginInline: "auto",
+            paddingBlock: 48,
+            paddingInline: 20,
+          }}
+        >
+          <Card style={{ borderRadius: 16, borderColor: "#e2e8f0" }}>
+            <Result
+              icon={<SafetyCertificateOutlined style={{ color: "#28527a" }} />}
+              title="Akses Terbatas — Khusus Administrator"
+              subTitle={
+                auth.isAuthenticated
+                  ? `Akun ${auth.email} terdaftar sebagai Peserta (End User) dan tidak memiliki hak akses Admin Panel.`
+                  : "Silakan masuk menggunakan akun Administrator untuk mengelola paket soal, bank soal, dan voucher."
+              }
+              extra={[
+                <Button
+                  key="profile"
+                  type="primary"
+                  onClick={() => router.push("/profile")}
+                  style={{ background: "#28527a", borderColor: "#28527a" }}
+                >
+                  {auth.isAuthenticated ? "Lihat Profil Akun" : "Masuk sebagai Admin"}
+                </Button>,
+                <Button key="home" onClick={() => router.push("/")}>
+                  Kembali ke Beranda
+                </Button>,
+              ]}
+            />
+          </Card>
+        </Content>
+      </Layout>
+    );
+  }
 
   return (
     <Layout style={{ minHeight: "100dvh", background: "#f8fafc" }}>
@@ -452,7 +564,7 @@ export default function AdminPage() {
               message.success("Pengaturan paket dikembalikan ke default");
             }}
           >
-            <Button icon={<ReloadOutlined />} danger size="small">
+            <Button icon={<ReloadOutlined />} danger>
               Reset Default
             </Button>
           </Popconfirm>
@@ -541,8 +653,11 @@ export default function AdminPage() {
                                 <Tag color="purple">TIU {c.TIU}</Tag>
                                 <Tag color="cyan">TKP {c.TKP}</Tag>
                                 <Text strong style={{ fontSize: 12 }}>
-                                  ({pkg.questions.length} total)
+                                  ({pkg.questions.length}/{MAX_QUESTIONS_PER_PACKAGE} soal)
                                 </Text>
+                                {pkg.questions.length >= MAX_QUESTIONS_PER_PACKAGE && (
+                                  <Tag color="green">Penuh</Tag>
+                                )}
                               </Space>
                             );
                           },
@@ -550,12 +665,11 @@ export default function AdminPage() {
                         {
                           title: "Akses",
                           key: "paid",
-                          width: 120,
+                          width: 145,
                           render: (_, pkg) => {
                             const isPaid = accessState.lockedPackageIds.includes(pkg.id);
                             return (
                               <Switch
-                                size="small"
                                 checked={isPaid}
                                 checkedChildren={<><LockOutlined /> Berbayar</>}
                                 unCheckedChildren="Gratis"
@@ -569,10 +683,9 @@ export default function AdminPage() {
                         {
                           title: "Status",
                           key: "enabled",
-                          width: 110,
+                          width: 130,
                           render: (_, pkg) => (
                             <Switch
-                              size="small"
                               checked={pkg.enabled}
                               checkedChildren="Aktif"
                               unCheckedChildren="Nonaktif"
@@ -802,9 +915,9 @@ export default function AdminPage() {
                       <Select
                         value={activePackage?.id}
                         onChange={setSelectedPkgId}
-                        style={{ width: 220 }}
+                        style={{ width: 250 }}
                         options={packages.map((p) => ({
-                          label: `${p.name} (${p.questions.length} soal)`,
+                          label: `${p.name} (${p.questions.length}/${MAX_QUESTIONS_PER_PACKAGE} soal)`,
                           value: p.id,
                         }))}
                       />
@@ -1517,7 +1630,7 @@ export default function AdminPage() {
       <Modal
         title={
           <Space size={8}>
-            <ThunderboltOutlined style={{ color: "#0f766e" }} />
+            <ThunderboltOutlined style={{ color: "#1b3f68" }} />
             <span>Generate Batch Soal Format PDF ke {activePackage?.name ?? ""}</span>
           </Space>
         }
@@ -1530,213 +1643,348 @@ export default function AdminPage() {
           style: { background: "#1b3f68", borderColor: "#1b3f68" },
         }}
         cancelText="Batal"
-        width={840}
+        width="min(1260px, 96vw)"
+        style={{ top: 16 }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 20,
+            alignItems: "flex-start",
+          }}
+        >
+          {/* Left Panel: Presets & Custom Configuration */}
           <div
             style={{
-              background: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              borderRadius: 10,
-              padding: 14,
+              flex: "0 0 320px",
+              maxWidth: "100%",
               display: "flex",
               flexDirection: "column",
-              gap: 12,
+              gap: 14,
             }}
           >
-            <div>
-              <Text strong style={{ fontSize: 13, display: "block", marginBottom: 8 }}>
-                Pilih Preset Cepat:
+            {/* 1. Main Presets */}
+            <div
+              style={{
+                background: "#f8fafc",
+                border: "1px solid #dbe2ea",
+                borderRadius: 12,
+                padding: 14,
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
+                1. Pilih Preset Komposisi
               </Text>
+
+              {(
+                [
+                  {
+                    title: "Paket SKD Penuh (110 Soal)",
+                    desc: "30 TWK · 35 TIU · 45 TKP · Standar CAT BKN",
+                    twk: 30,
+                    tiu: 35,
+                    tkp: 45,
+                  },
+                  {
+                    title: "Latihan Cepat (30 Soal)",
+                    desc: "8 TWK · 10 TIU · 12 TKP · Proporsional",
+                    twk: 8,
+                    tiu: 10,
+                    tkp: 12,
+                  },
+                ] as const
+              ).map((preset) => {
+                const active =
+                  genTwkCount === preset.twk &&
+                  genTiuCount === preset.tiu &&
+                  genTkpCount === preset.tkp;
+                return (
+                  <button
+                    key={preset.title}
+                    type="button"
+                    onClick={() => {
+                      setGenTwkCount(preset.twk);
+                      setGenTiuCount(preset.tiu);
+                      setGenTkpCount(preset.tkp);
+                      buildGeneratedPreview(preset.twk, preset.tiu, preset.tkp);
+                    }}
+                    style={{
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "10px 12px",
+                      borderRadius: 10,
+                      border: active ? "1px solid #1b3f68" : "1px solid #cbd5e1",
+                      boxShadow: active ? "inset 0 0 0 1px #1b3f68" : "none",
+                      background: active ? "#eaf1f8" : "#ffffff",
+                      cursor: "pointer",
+                      transition: "all 0.15s ease",
+                    }}
+                  >
+                    <Text
+                      strong
+                      style={{
+                        display: "block",
+                        fontSize: 13.5,
+                        color: active ? "#1b3f68" : "#0f172a",
+                      }}
+                    >
+                      {preset.title}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: "#64748b" }}>{preset.desc}</Text>
+                  </button>
+                );
+              })}
+
+              <div style={{ marginTop: 4 }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#64748b",
+                    display: "block",
+                    marginBottom: 6,
+                  }}
+                >
+                  Fokus Subtes Tunggal:
+                </Text>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+                  {(
+                    [
+                      { label: "TWK (30)", twk: 30, tiu: 0, tkp: 0 },
+                      { label: "TIU (35)", twk: 0, tiu: 35, tkp: 0 },
+                      { label: "TKP (45)", twk: 0, tiu: 0, tkp: 45 },
+                    ] as const
+                  ).map((sub) => {
+                    const active =
+                      genTwkCount === sub.twk &&
+                      genTiuCount === sub.tiu &&
+                      genTkpCount === sub.tkp;
+                    return (
+                      <Button
+                        key={sub.label}
+                        size="small"
+                        type={active ? "primary" : "default"}
+                        style={
+                          active
+                            ? { background: "#1b3f68", borderColor: "#1b3f68", fontWeight: 600 }
+                            : undefined
+                        }
+                        onClick={() => {
+                          setGenTwkCount(sub.twk);
+                          setGenTiuCount(sub.tiu);
+                          setGenTkpCount(sub.tkp);
+                          buildGeneratedPreview(sub.twk, sub.tiu, sub.tkp);
+                        }}
+                      >
+                        {sub.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Custom Counts */}
+            <div
+              style={{
+                background: "#ffffff",
+                border: "1px solid #dbe2ea",
+                borderRadius: 12,
+                padding: 14,
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+              }}
+            >
+              <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
+                2. Atur Jumlah Kustom
+              </Text>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+                <div>
+                  <Text style={{ fontSize: 12, color: "#64748b", display: "block", marginBottom: 4 }}>
+                    TWK
+                  </Text>
+                  <InputNumber
+                    min={0}
+                    max={100}
+                    value={genTwkCount}
+                    onChange={(v) => setGenTwkCount(Number(v ?? 0))}
+                    style={{ width: "100%" }}
+                  />
+                </div>
+                <div>
+                  <Text style={{ fontSize: 12, color: "#64748b", display: "block", marginBottom: 4 }}>
+                    TIU
+                  </Text>
+                  <InputNumber
+                    min={0}
+                    max={100}
+                    value={genTiuCount}
+                    onChange={(v) => setGenTiuCount(Number(v ?? 0))}
+                    style={{ width: "100%" }}
+                  />
+                </div>
+                <div>
+                  <Text style={{ fontSize: 12, color: "#64748b", display: "block", marginBottom: 4 }}>
+                    TKP
+                  </Text>
+                  <InputNumber
+                    min={0}
+                    max={100}
+                    value={genTkpCount}
+                    onChange={(v) => setGenTkpCount(Number(v ?? 0))}
+                    style={{ width: "100%" }}
+                  />
+                </div>
+              </div>
+              <Button
+                block
+                onClick={() => buildGeneratedPreview(genTwkCount, genTiuCount, genTkpCount)}
+                style={{ fontWeight: 600 }}
+              >
+                Perbarui Preview ({genTwkCount + genTiuCount + genTkpCount} Soal)
+              </Button>
+            </div>
+
+            {/* 3. AI Prompt Helper */}
+            <div
+              style={{
+                background: "#f8fafc",
+                border: "1px solid #dbe2ea",
+                borderRadius: 12,
+                padding: 12,
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <Text style={{ fontSize: 12, color: "#64748b", lineHeight: 1.45 }}>
+                Ingin buat soal baru dengan ChatGPT/Gemini lalu di-import? Salin prompt standar PDF:
+              </Text>
+              <Button block icon={<CopyOutlined />} onClick={handleCopyAiPrompt}>
+                Salin Prompt Format PDF
+              </Button>
+            </div>
+          </div>
+
+          {/* Right Panel: Wide Scrollable Preview Table */}
+          <div
+            style={{
+              flex: "1 1 580px",
+              minWidth: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 8,
+                background: "#f8fafc",
+                border: "1px solid #dbe2ea",
+                borderRadius: 10,
+                padding: "10px 14px",
+              }}
+            >
               <Space wrap size={8}>
-                <Button
-                  size="small"
-                  type={
-                    genTwkCount === 30 && genTiuCount === 35 && genTkpCount === 45
-                      ? "primary"
-                      : "default"
-                  }
-                  onClick={() => {
-                    setGenTwkCount(30);
-                    setGenTiuCount(35);
-                    setGenTkpCount(45);
-                    buildGeneratedPreview(30, 35, 45);
-                  }}
-                >
-                  Paket SKD Penuh (110 Soal)
-                </Button>
-                <Button
-                  size="small"
-                  type={
-                    genTwkCount === 8 && genTiuCount === 10 && genTkpCount === 12
-                      ? "primary"
-                      : "default"
-                  }
-                  onClick={() => {
-                    setGenTwkCount(8);
-                    setGenTiuCount(10);
-                    setGenTkpCount(12);
-                    buildGeneratedPreview(8, 10, 12);
-                  }}
-                >
-                  Latihan Cepat (30 Soal)
-                </Button>
-                <Button
-                  size="small"
-                  onClick={() => {
-                    setGenTwkCount(30);
-                    setGenTiuCount(0);
-                    setGenTkpCount(0);
-                    buildGeneratedPreview(30, 0, 0);
-                  }}
-                >
-                  Fokus TWK (30)
-                </Button>
-                <Button
-                  size="small"
-                  onClick={() => {
-                    setGenTwkCount(0);
-                    setGenTiuCount(35);
-                    setGenTkpCount(0);
-                    buildGeneratedPreview(0, 35, 0);
-                  }}
-                >
-                  Fokus TIU (35)
-                </Button>
-                <Button
-                  size="small"
-                  onClick={() => {
-                    setGenTwkCount(0);
-                    setGenTiuCount(0);
-                    setGenTkpCount(45);
-                    buildGeneratedPreview(0, 0, 45);
-                  }}
-                >
-                  Fokus TKP (45)
-                </Button>
+                <Text strong style={{ color: "#0f172a" }}>
+                  Preview Daftar Soal ({generatedPreview.length})
+                </Text>
+                <Tag color={SUBTEST_COLORS.TWK} style={{ margin: 0 }}>
+                  TWK: {generatedCounts.TWK}
+                </Tag>
+                <Tag color={SUBTEST_COLORS.TIU} style={{ margin: 0 }}>
+                  TIU: {generatedCounts.TIU}
+                </Tag>
+                <Tag color={SUBTEST_COLORS.TKP} style={{ margin: 0 }}>
+                  TKP: {generatedCounts.TKP}
+                </Tag>
               </Space>
+              <Text style={{ fontSize: 12, color: "#64748b" }}>
+                Kunci jawaban &amp; pembahasan otomatis disertakan
+              </Text>
             </div>
 
             <div
               style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: 12,
-                alignItems: "flex-end",
+                border: "1px solid #dbe2ea",
+                borderRadius: 12,
+                overflow: "hidden",
+                background: "#ffffff",
               }}
             >
-              <div>
-                <Text style={{ fontSize: 12, display: "block", marginBottom: 4 }}>
-                  Jumlah TWK
-                </Text>
-                <InputNumber
-                  min={0}
-                  max={100}
-                  value={genTwkCount}
-                  onChange={(v) => setGenTwkCount(Number(v ?? 0))}
-                  style={{ width: 100 }}
-                />
-              </div>
-              <div>
-                <Text style={{ fontSize: 12, display: "block", marginBottom: 4 }}>
-                  Jumlah TIU
-                </Text>
-                <InputNumber
-                  min={0}
-                  max={100}
-                  value={genTiuCount}
-                  onChange={(v) => setGenTiuCount(Number(v ?? 0))}
-                  style={{ width: 100 }}
-                />
-              </div>
-              <div>
-                <Text style={{ fontSize: 12, display: "block", marginBottom: 4 }}>
-                  Jumlah TKP
-                </Text>
-                <InputNumber
-                  min={0}
-                  max={100}
-                  value={genTkpCount}
-                  onChange={(v) => setGenTkpCount(Number(v ?? 0))}
-                  style={{ width: 100 }}
-                />
-              </div>
-              <Button
-                onClick={() => buildGeneratedPreview(genTwkCount, genTiuCount, genTkpCount)}
-              >
-                Perbarui Preview
-              </Button>
-              <Button icon={<CopyOutlined />} onClick={handleCopyAiPrompt}>
-                Salin Prompt Format PDF (untuk ChatGPT/Gemini)
-              </Button>
+              <Table
+                dataSource={generatedPreview}
+                rowKey="id"
+                size="small"
+                scroll={{ y: "calc(100vh - 340px)" }}
+                pagination={{
+                  defaultPageSize: 20,
+                  pageSizeOptions: ["15", "20", "50", "110"],
+                  showSizeChanger: true,
+                  showTotal: (total, range) => `${range[0]}–${range[1]} dari ${total} soal`,
+                }}
+                columns={[
+                  {
+                    title: "#",
+                    width: 52,
+                    render: (_, __, i) => (
+                      <Text className="tabular-nums" style={{ color: "#64748b", fontSize: 12 }}>
+                        {i + 1}
+                      </Text>
+                    ),
+                  },
+                  {
+                    title: "Subtes",
+                    dataIndex: "subtest",
+                    width: 76,
+                    render: (s: Subtest) => (
+                      <Tag color={SUBTEST_COLORS[s]} style={{ margin: 0, fontWeight: 600 }}>
+                        {s}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: "Topik",
+                    dataIndex: "topic",
+                    width: 170,
+                    render: (topic: string) => (
+                      <Text style={{ fontSize: 12.5, color: "#334155" }}>{topic}</Text>
+                    ),
+                  },
+                  {
+                    title: "Pertanyaan",
+                    dataIndex: "prompt",
+                    render: (t: string) => (
+                      <Text ellipsis={{ tooltip: t }} style={{ fontSize: 13, color: "#0f172a" }}>
+                        {t}
+                      </Text>
+                    ),
+                  },
+                  {
+                    title: "Kunci",
+                    width: 92,
+                    align: "right" as const,
+                    render: (_, q: Question) => {
+                      const best = [...q.options].sort((a, b) => b.score - a.score)[0];
+                      return (
+                        <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
+                          {best?.label} (+{best?.score})
+                        </Tag>
+                      );
+                    },
+                  },
+                ]}
+              />
             </div>
           </div>
-
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 8,
-            }}
-          >
-            <Space wrap size={8}>
-              <Text strong>Preview ({generatedPreview.length} soal):</Text>
-              <Tag color={SUBTEST_COLORS.TWK}>TWK: {generatedCounts.TWK}</Tag>
-              <Tag color={SUBTEST_COLORS.TIU}>TIU: {generatedCounts.TIU}</Tag>
-              <Tag color={SUBTEST_COLORS.TKP}>TKP: {generatedCounts.TKP}</Tag>
-            </Space>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              Termasuk kunci jawaban &amp; pembahasan otomatis sesuai format PDF
-            </Text>
-          </div>
-
-          <Table
-            dataSource={generatedPreview}
-            rowKey="id"
-            size="small"
-            pagination={{ pageSize: 6 }}
-            columns={[
-              {
-                title: "#",
-                width: 48,
-                render: (_, __, i) => i + 1,
-              },
-              {
-                title: "Subtes",
-                dataIndex: "subtest",
-                width: 72,
-                render: (s: Subtest) => <Tag color={SUBTEST_COLORS[s]}>{s}</Tag>,
-              },
-              {
-                title: "Topik",
-                dataIndex: "topic",
-                width: 150,
-              },
-              {
-                title: "Pertanyaan",
-                dataIndex: "prompt",
-                render: (t: string) => (
-                  <Text ellipsis style={{ maxWidth: 380 }}>
-                    {t}
-                  </Text>
-                ),
-              },
-              {
-                title: "Kunci",
-                width: 85,
-                render: (_, q: Question) => {
-                  const best = [...q.options].sort((a, b) => b.score - a.score)[0];
-                  return (
-                    <Tag color="blue">
-                      {best?.label} (+{best?.score})
-                    </Tag>
-                  );
-                },
-              },
-            ]}
-          />
         </div>
       </Modal>
     </Layout>

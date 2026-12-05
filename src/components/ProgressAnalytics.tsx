@@ -1,10 +1,21 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { Typography, Row, Col, Card, Progress, Tag, Button, Empty, Space } from "antd";
+import dynamic from "next/dynamic";
+import Highcharts from "highcharts";
+import { Typography, Row, Col, Card, Progress, Tag, Button, Empty, Space, Spin } from "antd";
 import { PlayCircleOutlined, WarningOutlined, CheckCircleOutlined } from "@ant-design/icons";
 import { OFFICIAL_SKD_CONFIG, SUBTEST_COLORS } from "@/lib/scoring";
 import { ExamEvaluation, Subtest } from "@/types/exam";
+
+const HighchartsReact = dynamic(() => import("highcharts-react-official"), {
+  ssr: false,
+  loading: () => (
+    <div style={{ height: 280, display: "grid", placeItems: "center" }}>
+      <Spin />
+    </div>
+  ),
+});
 
 const { Title, Text } = Typography;
 
@@ -73,6 +84,178 @@ export function ProgressAnalytics({
       .sort((a, b) => a.accuracy - b.accuracy);
   }, [evaluations]);
 
+  const totalPgLine =
+    OFFICIAL_SKD_CONFIG.TWK.passingGrade +
+    OFFICIAL_SKD_CONFIG.TIU.passingGrade +
+    OFFICIAL_SKD_CONFIG.TKP.passingGrade; // 311
+
+  const chartOptions = useMemo<Highcharts.Options>(
+    () => ({
+      chart: {
+        type: "areaspline",
+        height: 300,
+        backgroundColor: "transparent",
+        spacing: [16, 12, 8, 8],
+        style: {
+          fontFamily: "inherit",
+        },
+      },
+      title: { text: undefined },
+      credits: { enabled: false },
+      xAxis: {
+        categories: fullTryouts.map(
+          (ev, idx) => `#${idx + 1} · ${ev.title.replace("Simulasi Tryout SKD CAT ", "")}`
+        ),
+        lineColor: "#e2e8f0",
+        tickLength: 0,
+        crosshair: {
+          width: 1,
+          color: "#cbd5e1",
+          dashStyle: "ShortDot",
+        },
+        labels: {
+          style: { color: "#475569", fontSize: "11.5px", fontWeight: "500" },
+        },
+      },
+      yAxis: {
+        title: {
+          text: undefined,
+        },
+        min: 0,
+        max: 550,
+        tickPositions: [0, 150, 311, 425, 550],
+        gridLineColor: "#f1f5f9",
+        labels: {
+          style: { color: "#64748b", fontSize: "11.5px" },
+        },
+        plotBands: [
+          {
+            from: totalPgLine,
+            to: 550,
+            color: "rgba(16, 185, 129, 0.045)",
+          },
+        ],
+        plotLines: [
+          {
+            value: totalPgLine,
+            color: "#047857",
+            dashStyle: "Dash",
+            width: 1.5,
+            zIndex: 4,
+            label: {
+              text: `Ambang PG Total (${totalPgLine})`,
+              align: "right",
+              x: -6,
+              y: -6,
+              style: {
+                color: "#047857",
+                fontSize: "11px",
+                fontWeight: "600",
+              },
+            },
+          },
+        ],
+      },
+      legend: {
+        align: "center",
+        verticalAlign: "bottom",
+        itemDistance: 20,
+        itemStyle: {
+          color: "#334155",
+          fontSize: "12px",
+          fontWeight: "600",
+        },
+        itemHiddenStyle: {
+          color: "#94a3b8",
+        },
+      },
+      tooltip: {
+        shared: true,
+        useHTML: true,
+        backgroundColor: "#ffffff",
+        borderColor: "#cbd5e1",
+        borderRadius: 10,
+        padding: 12,
+        shadow: {
+          color: "rgba(15, 23, 42, 0.08)",
+          offsetX: 0,
+          offsetY: 4,
+          width: 12,
+        },
+        style: { color: "#0f172a", fontSize: "12.5px" },
+      },
+      plotOptions: {
+        areaspline: {
+          lineWidth: 2.8,
+          fillColor: {
+            linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
+            stops: [
+              [0, "rgba(27, 63, 104, 0.16)"],
+              [1, "rgba(27, 63, 104, 0.01)"],
+            ],
+          },
+          marker: {
+            enabled: true,
+            radius: 4.5,
+            lineWidth: 2,
+            lineColor: "#ffffff",
+          },
+        },
+        line: {
+          lineWidth: 2,
+          dashStyle: "ShortDash",
+          marker: {
+            enabled: true,
+            radius: 3.5,
+            lineWidth: 1.5,
+            lineColor: "#ffffff",
+          },
+        },
+      },
+      series: [
+        {
+          type: "areaspline",
+          name: "Total SKD (550)",
+          color: "#1b3f68",
+          dataLabels: {
+            enabled: true,
+            format: "{y}",
+            y: -8,
+            style: {
+              color: "#0f172a",
+              fontSize: "11.5px",
+              fontWeight: "700",
+              textOutline: "2px #ffffff",
+            },
+          },
+          data: fullTryouts.map((ev) => ev.totalScore),
+        },
+        {
+          type: "line",
+          name: "TWK",
+          color: SUBTEST_COLORS.TWK,
+          visible: false,
+          data: fullTryouts.map((ev) => ev.subtestScores.TWK.score),
+        },
+        {
+          type: "line",
+          name: "TIU",
+          color: SUBTEST_COLORS.TIU,
+          visible: false,
+          data: fullTryouts.map((ev) => ev.subtestScores.TIU.score),
+        },
+        {
+          type: "line",
+          name: "TKP",
+          color: SUBTEST_COLORS.TKP,
+          visible: false,
+          data: fullTryouts.map((ev) => ev.subtestScores.TKP.score),
+        },
+      ],
+    }),
+    [fullTryouts, totalPgLine]
+  );
+
   if (evaluations.length === 0) {
     return (
       <div className="list-row-card" style={{ justifyContent: "center", paddingBlock: 48 }}>
@@ -81,129 +264,36 @@ export function ProgressAnalytics({
     );
   }
 
-  // SVG Chart geometry
-  const chartW = 640;
-  const chartH = 210;
-  const padX = 40;
-  const padY = 24;
-  const plotW = chartW - padX * 2;
-  const plotH = chartH - padY * 2;
-  const totalPgLine =
-    OFFICIAL_SKD_CONFIG.TWK.passingGrade +
-    OFFICIAL_SKD_CONFIG.TIU.passingGrade +
-    OFFICIAL_SKD_CONFIG.TKP.passingGrade; // 311
-
-  const toY = (score: number) => padY + plotH - (Math.min(550, Math.max(0, score)) / 550) * plotH;
-  const pgY = toY(totalPgLine);
-
-  const chartPoints = fullTryouts.map((ev, idx) => {
-    const x =
-      fullTryouts.length === 1
-        ? padX + plotW / 2
-        : padX + (idx / (fullTryouts.length - 1)) * plotW;
-    const y = toY(ev.totalScore);
-    return { x, y, ev };
-  });
-
-  const polylinePoints = chartPoints.map((p) => `${p.x},${p.y}`).join(" ");
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      {/* Tren Skor Tryout SKD */}
+      {/* Tren Skor Tryout SKD (Highcharts Line Chart) */}
       <Card
-        title="Grafik Tren Skor Tryout SKD (Skala 550)"
-        size="small"
-        style={{ borderRadius: 14, borderColor: "#e2e8f0" }}
+        style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
+        styles={{
+          header: {
+            padding: "14px 20px",
+            background: "#f8fafc",
+            borderBottom: "1px solid #e2e8f0",
+          },
+          body: { padding: "18px 20px" },
+        }}
+        title={
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+              Grafik Tren Skor Tryout SKD (Skala 550)
+            </Text>
+            <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
+              {fullTryouts.length} tryout
+            </Tag>
+          </div>
+        }
       >
         {fullTryouts.length === 0 ? (
-          <Text type="secondary" style={{ display: "block", padding: "16px 0" }}>
+          <Text type="secondary" style={{ display: "block", padding: "8px 0" }}>
             Belum ada riwayat Tryout SKD 110 soal. Selesaikan 1 Tryout SKD penuh untuk melihat grafik tren skor.
           </Text>
         ) : (
-          <div style={{ width: "100%", overflowX: "auto" }}>
-            <svg
-              viewBox={`0 0 ${chartW} ${chartH}`}
-              style={{ width: "100%", maxHeight: 240, display: "block" }}
-              role="img"
-              aria-label="Grafik tren skor tryout SKD"
-            >
-              {/* Horizontal grid lines */}
-              {[0, 200, 311, 400, 550].map((val) => {
-                const y = toY(val);
-                const isPg = val === 311;
-                return (
-                  <g key={val}>
-                    <line
-                      x1={padX}
-                      y1={y}
-                      x2={chartW - padX}
-                      y2={y}
-                      stroke={isPg ? "#16a34a" : "#e2e8f0"}
-                      strokeDasharray={isPg ? "5 4" : undefined}
-                      strokeWidth={isPg ? 1.5 : 1}
-                    />
-                    <text
-                      x={padX - 6}
-                      y={y + 4}
-                      textAnchor="end"
-                      fontSize="10"
-                      fill={isPg ? "#047857" : "#64748b"}
-                      fontWeight={isPg ? 600 : 400}
-                    >
-                      {val}
-                    </text>
-                  </g>
-                );
-              })}
-
-              <text x={chartW - padX} y={pgY - 6} textAnchor="end" fontSize="10" fill="#047857">
-                Ambang PG Total (311)
-              </text>
-
-              {chartPoints.length > 1 && (
-                <polyline
-                  fill="none"
-                  stroke="#28527a"
-                  strokeWidth="2.5"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  points={polylinePoints}
-                />
-              )}
-
-              {chartPoints.map((pt, i) => (
-                <g key={pt.ev.sessionId}>
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={5}
-                    fill={pt.ev.passedAllPassingGrades ? "#16a34a" : "#28527a"}
-                    stroke="#ffffff"
-                    strokeWidth={2}
-                  />
-                  <text
-                    x={pt.x}
-                    y={pt.y - 10}
-                    textAnchor="middle"
-                    fontSize="11"
-                    fontWeight={600}
-                    fill="#1e293b"
-                  >
-                    {pt.ev.totalScore}
-                  </text>
-                  <text
-                    x={pt.x}
-                    y={chartH - 4}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fill="#64748b"
-                  >
-                    #{i + 1}
-                  </text>
-                </g>
-              ))}
-            </svg>
-          </div>
+          <HighchartsReact highcharts={Highcharts} options={chartOptions} />
         )}
       </Card>
 
@@ -221,7 +311,10 @@ export function ProgressAnalytics({
             const passed = avg >= item.pg;
             return (
               <Col xs={24} md={8} key={item.key}>
-                <Card size="small" style={{ borderRadius: 12, borderColor: "#e2e8f0" }}>
+                <Card
+                  style={{ borderRadius: 14, borderColor: "#e2e8f0" }}
+                  styles={{ body: { padding: "16px 18px" } }}
+                >
                   <div
                     style={{
                       display: "flex",
@@ -265,32 +358,46 @@ export function ProgressAnalytics({
 
       {/* Analitik Kelemahan Per Topik */}
       <Card
-        title="Analitik Kelemahan Per Topik (Diurutkan dari Akurasi Terendah)"
-        size="small"
-        style={{ borderRadius: 14, borderColor: "#e2e8f0" }}
+        style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
+        styles={{
+          header: {
+            padding: "14px 20px",
+            background: "#f8fafc",
+            borderBottom: "1px solid #e2e8f0",
+          },
+          body: { padding: 0 },
+        }}
+        title={
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+              Analitik Kelemahan Per Topik (Diurutkan dari Akurasi Terendah)
+            </Text>
+            <Tag style={{ margin: 0, fontWeight: 600 }}>
+              {topicWeaknesses.length} topik
+            </Tag>
+          </div>
+        }
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {topicWeaknesses.map((item) => {
+        <div>
+          {topicWeaknesses.map((item, idx) => {
             const isWeak = item.accuracy < 70;
+            const barColor = item.accuracy < 60 ? "#dc2626" : isWeak ? "#d97706" : "#047857";
             return (
               <div
                 key={`${item.subtest}-${item.topic}`}
+                className="analytics-weakness-row"
                 style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  paddingBlock: 8,
-                  borderBottom: "1px solid #f1f5f9",
+                  borderTop: idx === 0 ? "none" : "1px solid #f1f5f9",
                 }}
               >
-                <div style={{ flex: "1 1 260px", minWidth: 0 }}>
-                  <Space size={8} style={{ marginBottom: 4 }}>
-                    <Tag color={SUBTEST_COLORS[item.subtest]} style={{ margin: 0 }}>
+                <div style={{ minWidth: 0 }}>
+                  <Space size={8} wrap>
+                    <Tag color={SUBTEST_COLORS[item.subtest]} style={{ margin: 0, fontWeight: 600 }}>
                       {item.subtest}
                     </Tag>
-                    <Text strong>{item.topic}</Text>
+                    <Text strong style={{ fontSize: 14, color: "#0f172a" }}>
+                      {item.topic}
+                    </Text>
                     {isWeak ? (
                       <Tag icon={<WarningOutlined />} color="warning" style={{ margin: 0 }}>
                         Perlu Latihan
@@ -309,27 +416,52 @@ export function ProgressAnalytics({
                       </Tag>
                     )}
                   </Space>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <Progress
-                      percent={item.accuracy}
-                      size="small"
-                      strokeColor={isWeak ? "#d97706" : "#16a34a"}
-                      style={{ flex: 1, margin: 0 }}
-                    />
-                    <Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
-                      {item.earned}/{item.max} poin
-                    </Text>
-                  </div>
                 </div>
 
-                <Button
-                  size="small"
-                  shape="round"
-                  icon={<PlayCircleOutlined />}
-                  onClick={() => onPracticeTopic(item.topic)}
-                >
-                  Latih Topik
-                </Button>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Progress
+                    percent={item.accuracy}
+                    size="small"
+                    showInfo={false}
+                    strokeColor={barColor}
+                    railColor="#e2e8f0"
+                    style={{ flex: 1, margin: 0 }}
+                  />
+                  <Text
+                    strong
+                    className="tabular-nums"
+                    style={{
+                      fontSize: 12.5,
+                      color: barColor,
+                      minWidth: 36,
+                      textAlign: "right",
+                    }}
+                  >
+                    {item.accuracy}%
+                  </Text>
+                  <Text type="secondary" className="tabular-nums" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                    {item.earned}/{item.max}
+                  </Text>
+                </div>
+
+                <div style={{ justifySelf: "end" }}>
+                  <Button
+                    size="small"
+                    icon={<PlayCircleOutlined />}
+                    onClick={() => onPracticeTopic(item.topic)}
+                    style={{
+                      borderRadius: 8,
+                      height: 32,
+                      paddingInline: 14,
+                      fontWeight: 600,
+                      borderColor: "#cbd5e1",
+                      color: "#1b3f68",
+                      background: "#f8fafc",
+                    }}
+                  >
+                    Latih
+                  </Button>
+                </div>
               </div>
             );
           })}

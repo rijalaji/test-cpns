@@ -35,7 +35,11 @@ import {
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import { useManagedPackages } from "@/lib/package-store";
-import { estimateNationalRank } from "@/lib/ranking";
+import { useUserProfile } from "@/lib/profile-store";
+import {
+  buildSimulatedLeaderboard,
+  estimateNationalRank,
+} from "@/lib/ranking";
 import { SUBTEST_COLORS, evaluateSession, formatTime } from "@/lib/scoring";
 import { createNewSession, createWrongReviewSession } from "@/lib/storage";
 import { useSession } from "@/lib/use-sessions";
@@ -56,6 +60,7 @@ export default function ResultPage() {
   const { session, loading } = useSession(sessionId);
   const managedPackages = useManagedPackages();
   const bookmarkedIds = useBookmarkedIds();
+  const profile = useUserProfile();
   const [activeTab, setActiveTab] = useState<ResultTab>("summary");
   const [filter, setFilter] = useState<ReviewFilter>("all");
   const [subtestReviewFilter, setSubtestReviewFilter] = useState<"ALL" | Subtest>("ALL");
@@ -255,8 +260,13 @@ export default function ResultPage() {
               key: "summary",
               label: "Ringkasan & Analisis",
               children: (
-                <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-                  {/* Level 1: Executive Decision Hero */}
+                <div
+                  className={`result-summary-grid${
+                    evaluation.maxTotalScore === 550 ? " has-sidebar" : ""
+                  }`}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: 20, minWidth: 0 }}>
+                    {/* Level 1: Executive Decision Hero */}
                   <div
                     style={{
                       background: "#ffffff",
@@ -530,105 +540,19 @@ export default function ResultPage() {
                     })}
                   </div>
 
-                  {/* Level 3: Simulated National Benchmark (110 Soal) */}
-                  {evaluation.maxTotalScore === 550 &&
-                    (() => {
-                      const est = estimateNationalRank(evaluation.totalScore);
-                      return (
-                        <div
-                          style={{
-                            background: "#ffffff",
-                            border: "1px solid #dbe2ea",
-                            borderRadius: 14,
-                            padding: "16px 20px",
-                            display: "flex",
-                            flexWrap: "wrap",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 16,
-                          }}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            <div
-                              style={{
-                                width: 38,
-                                height: 38,
-                                borderRadius: 10,
-                                background: "#eff6ff",
-                                color: "#1d4ed8",
-                                display: "grid",
-                                placeItems: "center",
-                                fontSize: 17,
-                                flexShrink: 0,
-                              }}
-                            >
-                              <RiseOutlined />
-                            </div>
-                            <div>
-                              <Text strong style={{ color: "#0f172a", display: "block" }}>
-                                Simulasi Peringkat Nasional (Estimasi)
-                              </Text>
-                              <Text style={{ fontSize: 12.5, color: "#475569" }}>
-                                Pembanding simulasi terhadap{" "}
-                                {est.totalParticipants.toLocaleString("id-ID")} peserta
-                              </Text>
-                            </div>
-                          </div>
-
-                          <div
-                            className="tabular-nums"
-                            style={{ display: "flex", flexWrap: "wrap", gap: "10px 28px" }}
-                          >
-                            <div>
-                              <Text style={{ fontSize: 12, color: "#64748b", display: "block" }}>
-                                Estimasi Peringkat
-                              </Text>
-                              <Text strong style={{ fontSize: 17, color: "#1b3f68" }}>
-                                #{est.rank.toLocaleString("id-ID")}
-                              </Text>
-                            </div>
-                            <div>
-                              <Text style={{ fontSize: 12, color: "#64748b", display: "block" }}>
-                                Persentil
-                              </Text>
-                              <Text strong style={{ fontSize: 17, color: "#0f172a" }}>
-                                Top {est.topPercentile}%
-                              </Text>
-                            </div>
-                            <div>
-                              <Text style={{ fontSize: 12, color: "#64748b", display: "block" }}>
-                                Selisih Rata-rata ({est.nationalAverage})
-                              </Text>
-                              <Text
-                                strong
-                                style={{
-                                  fontSize: 17,
-                                  color: est.deltaFromAverage >= 0 ? "#047857" : "#b45309",
-                                }}
-                              >
-                                {est.deltaFromAverage >= 0
-                                  ? `+${est.deltaFromAverage}`
-                                  : est.deltaFromAverage}{" "}
-                                poin
-                              </Text>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                  {/* Level 4: Clean Actionable Topic Table (no double border, no error icons) */}
+                  {/* Level 3: Clean Actionable Topic Table */}
                   <div
                     style={{
                       background: "#ffffff",
-                      border: "1px solid #dbe2ea",
+                      border: "1px solid #e2e8f0",
                       borderRadius: 14,
                       overflow: "hidden",
                     }}
                   >
                     <div
                       style={{
-                        padding: "16px 20px",
+                        padding: "14px 20px",
+                        background: "#f8fafc",
                         borderBottom: "1px solid #e2e8f0",
                         display: "flex",
                         justifyContent: "space-between",
@@ -638,13 +562,16 @@ export default function ResultPage() {
                       }}
                     >
                       <div>
-                        <Text strong style={{ fontSize: 16, color: "#0f172a", display: "block" }}>
+                        <Text strong style={{ fontSize: 15, color: "#0f172a", display: "block" }}>
                           Analisis Performa per Topik
                         </Text>
-                        <Text style={{ fontSize: 13, color: "#475569" }}>
+                        <Text style={{ fontSize: 12.5, color: "#64748b" }}>
                           Diurutkan dari penguasaan terendah agar Anda tahu prioritas latihan berikutnya.
                         </Text>
                       </div>
+                      <Tag style={{ margin: 0, fontWeight: 600 }}>
+                        {evaluation.topicStats.length} topik
+                      </Tag>
                     </div>
 
                     <Table
@@ -733,12 +660,16 @@ export default function ResultPage() {
                           render: (_, r) => (
                             <Button
                               size="small"
+                              icon={<PlayCircleOutlined />}
                               onClick={() => handlePracticeTopic(r.topic)}
                               style={{
                                 borderColor: "#cbd5e1",
                                 color: "#1b3f68",
+                                background: "#f8fafc",
                                 fontWeight: 600,
                                 borderRadius: 8,
+                                height: 32,
+                                paddingInline: 14,
                               }}
                             >
                               Latih
@@ -748,6 +679,211 @@ export default function ResultPage() {
                       ]}
                     />
                   </div>
+                  </div>
+
+                  {/* Right Sidebar: Simulasi Peringkat Nasional & Leaderboard (110 Soal) */}
+                  {evaluation.maxTotalScore === 550 &&
+                    (() => {
+                      const est = estimateNationalRank(evaluation.totalScore);
+                      const leaderboard = buildSimulatedLeaderboard({
+                        userName: `${profile.name} (Anda)`,
+                        twk: evaluation.subtestScores.TWK.score,
+                        tiu: evaluation.subtestScores.TIU.score,
+                        tkp: evaluation.subtestScores.TKP.score,
+                        totalScore: evaluation.totalScore,
+                        passedPg: evaluation.passedAllPassingGrades,
+                      });
+
+                      return (
+                        <aside className="result-leaderboard-aside">
+                          <div
+                            style={{
+                              background: "#ffffff",
+                              border: "1px solid #dbe2ea",
+                              borderRadius: 16,
+                              overflow: "hidden",
+                            }}
+                          >
+                            <div
+                              style={{
+                                padding: "14px 18px",
+                                borderBottom: "1px solid #e2e8f0",
+                                background: "#f8fafc",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: 8,
+                                  marginBottom: 4,
+                                }}
+                              >
+                                <Space size={8}>
+                                  <RiseOutlined style={{ color: "#1b3f68", fontSize: 16 }} />
+                                  <Text strong style={{ fontSize: 14.5, color: "#0f172a" }}>
+                                    Peringkat Nasional
+                                  </Text>
+                                </Space>
+                                <Tag style={{ margin: 0, fontSize: 11, fontWeight: 600 }}>
+                                  Simulasi · Dummy
+                                </Tag>
+                              </div>
+                              <Text type="secondary" style={{ fontSize: 12 }}>
+                                Estimasi dari {est.totalParticipants.toLocaleString("id-ID")} peserta
+                              </Text>
+                            </div>
+
+                            {/* 3 Benchmark Metrics */}
+                            <div
+                              className="tabular-nums"
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(3, 1fr)",
+                                borderBottom: "1px solid #e2e8f0",
+                              }}
+                            >
+                              <div style={{ padding: "12px 10px", textAlign: "center", borderRight: "1px solid #f1f5f9" }}>
+                                <Text style={{ fontSize: 11, color: "#64748b", display: "block" }}>
+                                  Peringkat
+                                </Text>
+                                <Text strong style={{ fontSize: 15, color: "#1b3f68" }}>
+                                  #{est.rank.toLocaleString("id-ID")}
+                                </Text>
+                              </div>
+                              <div style={{ padding: "12px 10px", textAlign: "center", borderRight: "1px solid #f1f5f9" }}>
+                                <Text style={{ fontSize: 11, color: "#64748b", display: "block" }}>
+                                  Persentil
+                                </Text>
+                                <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+                                  Top {est.topPercentile}%
+                                </Text>
+                              </div>
+                              <div style={{ padding: "12px 10px", textAlign: "center" }}>
+                                <Text style={{ fontSize: 11, color: "#64748b", display: "block" }}>
+                                  vs Rata-rata
+                                </Text>
+                                <Text
+                                  strong
+                                  style={{
+                                    fontSize: 15,
+                                    color: est.deltaFromAverage >= 0 ? "#047857" : "#b45309",
+                                  }}
+                                >
+                                  {est.deltaFromAverage >= 0
+                                    ? `+${est.deltaFromAverage}`
+                                    : est.deltaFromAverage}
+                                </Text>
+                              </div>
+                            </div>
+
+                            {/* Leaderboard Rows */}
+                            <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
+                              <Text
+                                type="secondary"
+                                style={{ fontSize: 11.5, fontWeight: 600, paddingInline: 4, marginBottom: 2 }}
+                              >
+                                LEADERBOARD SIMULASI (URUTAN SKOR SKD)
+                              </Text>
+                              {leaderboard.map((entry) => {
+                                const isTop3 = entry.rank <= 3;
+                                return (
+                                  <div
+                                    key={entry.id}
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                      gap: 10,
+                                      padding: "8px 10px",
+                                      borderRadius: 10,
+                                      background: entry.isCurrentUser ? "#eff6ff" : "#ffffff",
+                                      border: entry.isCurrentUser
+                                        ? "1px solid #93c5fd"
+                                        : "1px solid #f1f5f9",
+                                    }}
+                                  >
+                                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                                      <span
+                                        className="tabular-nums"
+                                        style={{
+                                          width: 24,
+                                          height: 24,
+                                          borderRadius: 7,
+                                          display: "grid",
+                                          placeItems: "center",
+                                          fontSize: 12,
+                                          fontWeight: 700,
+                                          flexShrink: 0,
+                                          background: entry.isCurrentUser
+                                            ? "#1b3f68"
+                                            : isTop3
+                                            ? "#fef3c7"
+                                            : "#f1f5f9",
+                                          color: entry.isCurrentUser
+                                            ? "#ffffff"
+                                            : isTop3
+                                            ? "#92400e"
+                                            : "#475569",
+                                        }}
+                                      >
+                                        {entry.rank}
+                                      </span>
+                                      <div style={{ minWidth: 0 }}>
+                                        <Text
+                                          strong={entry.isCurrentUser || isTop3}
+                                          ellipsis
+                                          style={{
+                                            fontSize: 13,
+                                            color: entry.isCurrentUser ? "#1b3f68" : "#0f172a",
+                                            display: "block",
+                                            lineHeight: 1.3,
+                                          }}
+                                        >
+                                          {entry.name}
+                                        </Text>
+                                        <Text
+                                          type="secondary"
+                                          className="tabular-nums"
+                                          style={{ fontSize: 11 }}
+                                        >
+                                          TWK {entry.twk} · TIU {entry.tiu} · TKP {entry.tkp}
+                                        </Text>
+                                      </div>
+                                    </div>
+
+                                    <div style={{ textAlign: "right", flexShrink: 0 }}>
+                                      <Text
+                                        strong
+                                        className="tabular-nums"
+                                        style={{
+                                          fontSize: 14,
+                                          color: entry.isCurrentUser ? "#1b3f68" : "#0f172a",
+                                          display: "block",
+                                          lineHeight: 1.2,
+                                        }}
+                                      >
+                                        {entry.totalScore}
+                                      </Text>
+                                      <Text
+                                        style={{
+                                          fontSize: 10.5,
+                                          fontWeight: 600,
+                                          color: entry.passedPg ? "#047857" : "#b45309",
+                                        }}
+                                      >
+                                        {entry.passedPg ? "Lulus PG" : "Belum PG"}
+                                      </Text>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </aside>
+                      );
+                    })()}
                 </div>
               ),
             },

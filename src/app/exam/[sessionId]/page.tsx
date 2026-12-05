@@ -17,6 +17,9 @@ import {
   Spin,
   Result,
   Tooltip,
+  Modal,
+  Progress,
+  Popconfirm,
 } from "antd";
 import {
   ClockCircleOutlined,
@@ -42,7 +45,7 @@ import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import { useManagedPackages } from "@/lib/package-store";
 import { SUBTEST_COLORS, formatTime } from "@/lib/scoring";
-import { getSessionById, saveSession } from "@/lib/storage";
+import { deleteSession, getSessionById, saveSession } from "@/lib/storage";
 import { useSession } from "@/lib/use-sessions";
 import { ExamSession, OptionLabel, Question, Subtest } from "@/types/exam";
 
@@ -53,7 +56,7 @@ const { TextArea } = Input;
 export default function ExamPage() {
   const params = useParams<{ sessionId: string }>();
   const router = useRouter();
-  const { modal } = App.useApp();
+  const { modal, message } = App.useApp();
   const sessionId = params.sessionId;
 
   const { session, loading } = useSession(sessionId);
@@ -67,6 +70,17 @@ export default function ExamPage() {
   const [largeText, setLargeText] = useState(false);
   const [scratchOpen, setScratchOpen] = useState(false);
   const [scratchNotes, setScratchNotes] = useState("");
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!session || session.status !== "in_progress") return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [session]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -124,9 +138,30 @@ export default function ExamPage() {
     session && session.status !== "completed" && session.durationSeconds > 0
   );
 
-  // Countdown timer for timed sessions
+  // Countdown timer for timed sessions (auto-submit immediately if time <= 0)
   useEffect(() => {
     if (!isTimedActive) {
+      return;
+    }
+
+    const completeOnTimeout = (current: ExamSession) => {
+      const finished: ExamSession = {
+        ...current,
+        remainingSeconds: 0,
+        status: "completed",
+        finishedAt: Date.now(),
+      };
+      saveSession(finished);
+      message.info("Waktu pengerjaan habis. Jawaban Anda otomatis dikirim.");
+      router.replace(`/result/${finished.id}`);
+    };
+
+    const initial = getSessionById(sessionId);
+    if (!initial || initial.status === "completed") {
+      return;
+    }
+    if (initial.remainingSeconds <= 0) {
+      completeOnTimeout(initial);
       return;
     }
 
@@ -138,14 +173,7 @@ export default function ExamPage() {
       }
       if (current.remainingSeconds <= 1) {
         clearInterval(interval);
-        const finished: ExamSession = {
-          ...current,
-          remainingSeconds: 0,
-          status: "completed",
-          finishedAt: Date.now(),
-        };
-        saveSession(finished);
-        router.replace(`/result/${finished.id}`);
+        completeOnTimeout(current);
         return;
       }
       saveSession({
@@ -155,7 +183,7 @@ export default function ExamPage() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isTimedActive, sessionId, router]);
+  }, [isTimedActive, sessionId, router, message]);
 
   const updateAndSave = useCallback(
     (updater: (prev: ExamSession) => ExamSession) => {
@@ -522,56 +550,132 @@ export default function ExamPage() {
         ) : (
           <div
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(5, 1fr)",
-              gap: 6,
-              maxHeight: 344,
+              maxHeight: 380,
               overflowY: "auto",
-              padding: "2px 4px 2px 2px",
+              padding: "2px 4px 4px 2px",
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
             }}
           >
-            {filteredItems.map(({ q, idx }) => {
-              const isCurrent = idx === session.currentIndex;
-              const isQAnswered = Boolean(session.answers[q.id]);
-              const isQFlagged = session.flaggedIds.includes(q.id);
+            {(() => {
+              const subtestMetaMap = new Map<
+                Subtest,
+                { minIdx: number; maxIdx: number; total: number; answered: number }
+              >();
+              sessionQuestions.forEach((sq, sIdx) => {
+                const existing = subtestMetaMap.get(sq.subtest);
+                const isAns = session.answers[sq.id] ? 1 : 0;
+                if (existing) {
+                  existing.minIdx = Math.min(existing.minIdx, sIdx);
+                  existing.maxIdx = Math.max(existing.maxIdx, sIdx);
+                  existing.total += 1;
+                  existing.answered += isAns;
+                } else {
+                  subtestMetaMap.set(sq.subtest, {
+                    minIdx: sIdx,
+                    maxIdx: sIdx,
+                    total: 1,
+                    answered: isAns,
+                  });
+                }
+              });
 
-              let bg = "#ffffff";
-              let borderColor = "#cbd5e1";
-              let color = "#0f172a";
-
-              if (isQFlagged) {
-                bg = "#fef3c7";
-                borderColor = "#f59e0b";
-                color = "#92400e";
-              } else if (isQAnswered) {
-                bg = "#ecfdf5";
-                borderColor = "#6ee7b7";
-                color = "#047857";
+              const grouped = new Map<Subtest, typeof filteredItems>();
+              for (const item of filteredItems) {
+                const list = grouped.get(item.q.subtest) ?? [];
+                list.push(item);
+                grouped.set(item.q.subtest, list);
               }
 
-              if (isCurrent) {
-                borderColor = "#1b3f68";
-              }
+              return Array.from(grouped.entries()).map(([sub, items]) => {
+                const info = subtestMetaMap.get(sub);
+                const rangeText = info
+                  ? info.minIdx === info.maxIdx
+                    ? `${info.minIdx + 1}`
+                    : `${info.minIdx + 1}–${info.maxIdx + 1}`
+                  : "";
+                return (
+                  <div key={sub}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: "4px 2px 6px",
+                        borderBottom: "1px solid #f1f5f9",
+                        marginBottom: 8,
+                      }}
+                    >
+                      <Space size={6}>
+                        <Text strong style={{ fontSize: 12, color: SUBTEST_COLORS[sub] }}>
+                          {sub}
+                        </Text>
+                        <Text type="secondary" className="tabular-nums" style={{ fontSize: 11.5 }}>
+                          {rangeText}
+                        </Text>
+                      </Space>
+                      {info && (
+                        <Text type="secondary" className="tabular-nums" style={{ fontSize: 11 }}>
+                          {info.answered}/{info.total}
+                        </Text>
+                      )}
+                    </div>
 
-              return (
-                <Button
-                  key={q.id}
-                  onClick={() => handleGoTo(idx)}
-                  className="tabular-nums"
-                  style={{
-                    backgroundColor: bg,
-                    borderColor,
-                    borderWidth: isCurrent ? 2 : 1,
-                    color,
-                    fontWeight: isCurrent ? 700 : 500,
-                    padding: 0,
-                    height: 36,
-                  }}
-                >
-                  {idx + 1}
-                </Button>
-              );
-            })}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(5, 1fr)",
+                        gap: 6,
+                      }}
+                    >
+                      {items.map(({ q, idx }) => {
+                        const isCurrent = idx === session.currentIndex;
+                        const isQAnswered = Boolean(session.answers[q.id]);
+                        const isQFlagged = session.flaggedIds.includes(q.id);
+
+                        let bg = "#ffffff";
+                        let borderColor = "#cbd5e1";
+                        let color = "#0f172a";
+
+                        if (isQFlagged) {
+                          bg = "#fef3c7";
+                          borderColor = "#f59e0b";
+                          color = "#92400e";
+                        } else if (isQAnswered) {
+                          bg = "#ecfdf5";
+                          borderColor = "#6ee7b7";
+                          color = "#047857";
+                        }
+
+                        if (isCurrent) {
+                          borderColor = "#1b3f68";
+                        }
+
+                        return (
+                          <Button
+                            key={q.id}
+                            onClick={() => handleGoTo(idx)}
+                            className="tabular-nums"
+                            style={{
+                              backgroundColor: bg,
+                              borderColor,
+                              borderWidth: isCurrent ? 2 : 1,
+                              color,
+                              fontWeight: isCurrent ? 700 : 500,
+                              padding: 0,
+                              height: 36,
+                            }}
+                          >
+                            {idx + 1}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              });
+            })()}
           </div>
         )}
       </div>
@@ -616,9 +720,15 @@ export default function ExamPage() {
             <Button
               icon={<HomeOutlined />}
               size="small"
-              onClick={() => router.push("/")}
+              onClick={() => {
+                if (session.status === "in_progress") {
+                  setLeaveModalOpen(true);
+                } else {
+                  router.push("/");
+                }
+              }}
               aria-label="Kembali ke Beranda"
-              title="Kembali ke Beranda (Progres tersimpan)"
+              title="Kembali ke Beranda"
             />
             <Text strong ellipsis style={{ lineHeight: 1.4, color: "#0f172a" }}>
               {session.title}
@@ -1142,6 +1252,138 @@ export default function ExamPage() {
           Bersihkan Coretan
         </Button>
       </Drawer>
+
+      {/* Modal Konfirmasi Keluar Saat Ujian Berjalan */}
+      <Modal
+        open={leaveModalOpen}
+        onCancel={() => setLeaveModalOpen(false)}
+        width={460}
+        centered
+        title={
+          <Space size={10} align="center">
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 9,
+                background: "#eff6ff",
+                color: "#1b3f68",
+                display: "inline-grid",
+                placeItems: "center",
+                fontSize: 15,
+              }}
+            >
+              <HomeOutlined />
+            </span>
+            <span style={{ fontWeight: 700, fontSize: 16, color: "#0f172a" }}>
+              Keluar dari Sesi Ujian?
+            </span>
+          </Space>
+        }
+        footer={
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              paddingTop: 4,
+            }}
+          >
+            <Popconfirm
+              title="Hapus progres sesi ini?"
+              description="Jawaban dan sisa waktu pada sesi ini akan dihapus permanen."
+              okText="Ya, Hapus"
+              cancelText="Batal"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => {
+                deleteSession(session.id);
+                setLeaveModalOpen(false);
+                message.info("Sesi ujian dibatalkan dan tidak disimpan.");
+                router.replace("/");
+              }}
+            >
+              <Button
+                type="text"
+                danger
+                style={{ paddingInline: 6, height: 38, fontWeight: 500 }}
+              >
+                Hapus Sesi
+              </Button>
+            </Popconfirm>
+
+            <Space size={8}>
+              <Button
+                onClick={() => setLeaveModalOpen(false)}
+                style={{ height: 38, borderRadius: 10, fontWeight: 600 }}
+              >
+                Lanjut Ujian
+              </Button>
+              <Button
+                type="primary"
+                className="btn-primary-gradient"
+                onClick={() => {
+                  saveSession(session);
+                  setLeaveModalOpen(false);
+                  message.success("Progres ujian disimpan. Anda dapat melanjutkannya kapan saja.");
+                  router.replace("/");
+                }}
+                style={{ height: 38 }}
+              >
+                Simpan &amp; Keluar
+              </Button>
+            </Space>
+          </div>
+        }
+      >
+        {(() => {
+          const answeredCount = Object.keys(session.answers).length;
+          const totalCount = sessionQuestions.length;
+          const pct = totalCount > 0 ? Math.round((answeredCount / totalCount) * 100) : 0;
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingTop: 6 }}>
+              <div
+                style={{
+                  padding: "14px 16px",
+                  borderRadius: 12,
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 8,
+                    gap: 8,
+                  }}
+                >
+                  <Text strong style={{ color: "#0f172a", fontSize: 13.5 }} className="tabular-nums">
+                    {answeredCount} dari {totalCount} soal terjawab
+                  </Text>
+                  {session.durationSeconds > 0 && (
+                    <Tag color="blue" className="tabular-nums" style={{ margin: 0 }}>
+                      Sisa {formatTime(session.remainingSeconds)}
+                    </Tag>
+                  )}
+                </div>
+                <Progress
+                  percent={pct}
+                  showInfo={false}
+                  size="small"
+                  strokeColor="#1b3f68"
+                />
+              </div>
+
+              <Text type="secondary" style={{ fontSize: 13.5, lineHeight: 1.55 }}>
+                Progres jawaban dan sisa waktu Anda akan tersimpan otomatis agar dapat dilanjutkan kapan saja.
+              </Text>
+            </div>
+          );
+        })()}
+      </Modal>
     </Layout>
   );
 }

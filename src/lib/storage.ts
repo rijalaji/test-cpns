@@ -4,13 +4,30 @@ import {
   getManagedPackageById,
 } from "@/lib/package-store";
 import { OFFICIAL_SKD_CONFIG } from "@/lib/scoring";
+import {
+  getDeviceId,
+  getScopedStorageKey,
+  getSupabaseClient,
+  onOwnerChange,
+  runSupabaseWrite,
+} from "@/lib/supabase";
 
 const STORAGE_KEY = "cpns_cat_sessions_v1";
 const EMPTY_SESSIONS: ExamSession[] = [];
+const lastSyncMeta = new Map<string, { syncedAt: number; signature: string }>();
 
+let cachedStorageKey: string | undefined;
 let cachedRaw: string | null | undefined;
 let cachedSessions: ExamSession[] = EMPTY_SESSIONS;
 const listeners = new Set<() => void>();
+
+onOwnerChange(() => {
+  cachedStorageKey = undefined;
+  cachedRaw = undefined;
+  cachedSessions = EMPTY_SESSIONS;
+  lastSyncMeta.clear();
+  notifyListeners();
+});
 
 function isBrowser(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
@@ -23,7 +40,8 @@ function notifyListeners(): void {
 }
 
 function handleStorageEvent(event: StorageEvent): void {
-  if (event.key === null || event.key === STORAGE_KEY) {
+  const scopedKey = getScopedStorageKey(STORAGE_KEY);
+  if (event.key === null || event.key === scopedKey) {
     cachedRaw = undefined;
     notifyListeners();
   }
@@ -32,10 +50,12 @@ function handleStorageEvent(event: StorageEvent): void {
 /** Returns a referentially stable snapshot of stored sessions for useSyncExternalStore. */
 export function getSessionsSnapshot(): ExamSession[] {
   if (!isBrowser()) return EMPTY_SESSIONS;
-  const raw = window.localStorage.getItem(STORAGE_KEY);
-  if (raw === cachedRaw) {
+  const scopedKey = getScopedStorageKey(STORAGE_KEY);
+  const raw = window.localStorage.getItem(scopedKey);
+  if (scopedKey === cachedStorageKey && raw === cachedRaw) {
     return cachedSessions;
   }
+  cachedStorageKey = scopedKey;
   cachedRaw = raw;
   if (!raw) {
     cachedSessions = EMPTY_SESSIONS;
@@ -71,8 +91,10 @@ export function subscribeSessions(listener: () => void): () => void {
 
 function commitSessions(sessions: ExamSession[]): void {
   if (!isBrowser()) return;
+  const scopedKey = getScopedStorageKey(STORAGE_KEY);
   const serialized = JSON.stringify(sessions);
-  window.localStorage.setItem(STORAGE_KEY, serialized);
+  window.localStorage.setItem(scopedKey, serialized);
+  cachedStorageKey = scopedKey;
   cachedRaw = serialized;
   cachedSessions = sessions;
   notifyListeners();
@@ -87,6 +109,71 @@ export function getSessionById(id: string): ExamSession | null {
   return sessions.find((s) => s.id === id) ?? null;
 }
 
+function syncSessionToSupabase(session: ExamSession, force = false): void {
+  const sb = getSupabaseClient();
+  if (!sb || !isBrowser()) return;
+
+  const signature = `${session.status}|${session.currentIndex}|${Object.keys(session.answers).length}|${session.flaggedIds.length}`;
+  const prev = lastSyncMeta.get(session.id);
+  const now = Date.now();
+  if (
+    !force &&
+    session.status !== "completed" &&
+    prev &&
+    prev.signature === signature &&
+    now - prev.syncedAt < 15000
+  ) {
+    return;
+  }
+
+  lastSyncMeta.set(session.id, { syncedAt: now, signature });
+  void runSupabaseWrite(
+    "session:upsert",
+    sb.from("exam_sessions").upsert({
+      id: session.id,
+      device_id: getDeviceId(),
+      title: session.title,
+      package_id: session.packageId ?? null,
+      mode: session.mode,
+      subtest_filter: session.subtestFilter ?? null,
+      topic_filter: session.topicFilter ?? null,
+      question_ids: session.questionIds,
+      duration_seconds: session.durationSeconds,
+      remaining_seconds: session.remainingSeconds,
+      started_at: session.startedAt,
+      finished_at: session.finishedAt ?? null,
+      current_index: session.currentIndex,
+      answers: session.answers,
+      flagged_ids: session.flaggedIds,
+      status: session.status,
+      updated_at: new Date().toISOString(),
+    })
+  );
+}
+
+export function hydrateSessionsFromRemote(remoteSessions: ExamSession[]): void {
+  if (!isBrowser()) return;
+  const local = getAllSessions();
+  const mergedMap = new Map<string, ExamSession>();
+  for (const s of remoteSessions) {
+    mergedMap.set(s.id, s);
+  }
+  for (const s of local) {
+    const existing = mergedMap.get(s.id);
+    if (
+      !existing ||
+      (s.status === "completed" && existing.status !== "completed") ||
+      Object.keys(s.answers).length > Object.keys(existing.answers).length
+    ) {
+      mergedMap.set(s.id, s);
+    }
+  }
+  const sorted = Array.from(mergedMap.values())
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .slice(0, 30);
+  commitSessions(sorted);
+}
+
 export function saveSession(session: ExamSession): void {
   if (!isBrowser()) return;
   const sessions = [...getAllSessions()];
@@ -97,17 +184,36 @@ export function saveSession(session: ExamSession): void {
     sessions.unshift(session);
   }
   commitSessions(sessions.slice(0, 30));
+  syncSessionToSupabase(session, idx < 0);
 }
 
 export function deleteSession(id: string): void {
   if (!isBrowser()) return;
   const sessions = getAllSessions().filter((s) => s.id !== id);
   commitSessions(sessions);
+  const sb = getSupabaseClient();
+  if (sb) {
+    void runSupabaseWrite(
+      "session:delete",
+      sb
+        .from("exam_sessions")
+        .delete()
+        .eq("id", id)
+        .eq("device_id", getDeviceId())
+    );
+  }
 }
 
 export function clearAllSessions(): void {
   if (!isBrowser()) return;
   commitSessions([]);
+  const sb = getSupabaseClient();
+  if (sb) {
+    void runSupabaseWrite(
+      "session:clear",
+      sb.from("exam_sessions").delete().eq("device_id", getDeviceId())
+    );
+  }
 }
 
 function topUpToFullSkd(baseQuestions: Question[]): Question[] {
