@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Syarat & Ketentuan",
-  description: "Syarat dan ketentuan penggunaan platform simulasi CAT SKD UjiASN.",
+  description: "Syarat dan ketentuan penggunaan platform simulasi CAT SKD UjianASN.",
 };
 
 export default function TermsPage() {
@@ -61,7 +61,7 @@ export default function TermsPage() {
               1. Ruang Lingkup Layanan
             </h2>
             <p style={{ margin: 0 }}>
-              UjiASN adalah platform latihan dan simulasi Computer Assisted Test (CAT)
+              UjianASN adalah platform latihan dan simulasi Computer Assisted Test (CAT)
               untuk persiapan Seleksi Kompetensi Dasar (SKD) CPNS. Aplikasi ini bersifat
               edukatif dan tidak berafiliasi secara resmi dengan Badan Kepegawaian Negara
               (BKN).

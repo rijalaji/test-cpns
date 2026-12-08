@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Kebijakan Privasi",
-  description: "Kebijakan privasi dan pengelolaan data pengguna di aplikasi UjiASN.",
+  description: "Kebijakan privasi dan pengelolaan data pengguna di aplikasi UjianASN.",
 };
 
 export default function PrivacyPage() {

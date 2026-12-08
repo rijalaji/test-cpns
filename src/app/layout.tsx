@@ -12,14 +12,14 @@ const jakartaSans = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "UjiASN — Simulasi CAT SKD (TWK, TIU, TKP)",
-    template: "%s | UjiASN",
+    default: "UjianASN — Simulasi CAT SKD (TWK, TIU, TKP)",
+    template: "%s | UjianASN",
   },
   description:
     "Aplikasi web simulasi CAT BKN & latihan soal SKD CPNS: TWK, TIU (termasuk Figural), dan TKP dengan pembahasan lengkap.",
   keywords: ["CPNS", "SKD", "CAT BKN", "Tryout CPNS", "TWK", "TIU", "TKP"],
   openGraph: {
-    title: "UjiASN — Simulasi CAT SKD (TWK, TIU, TKP)",
+    title: "UjianASN — Simulasi CAT SKD (TWK, TIU, TKP)",
     description:
       "Simulasi CAT BKN 110 soal, latihan subtes, drilling topik, dan analitik passing grade SKD CPNS.",
     type: "website",

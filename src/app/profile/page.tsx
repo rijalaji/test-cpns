@@ -460,7 +460,7 @@ export default function ProfilePage() {
                     letterSpacing: "-0.01em",
                   }}
                 >
-                  UjiASN
+                  UjianASN
                 </Text>
               </Space>
 
@@ -477,7 +477,7 @@ export default function ProfilePage() {
                   ? "Reset Kata Sandi"
                   : isRegister
                   ? "Buat Akun Peserta"
-                  : "Masuk ke UjiASN"}
+                  : "Masuk ke UjianASN"}
               </Title>
               <Text style={{ fontSize: 13, color: "var(--app-text-secondary)" }}>
                 {isForgot
@@ -764,7 +764,7 @@ export default function ProfilePage() {
                 letterSpacing: "-0.02em",
               }}
             >
-              UjiASN
+              UjianASN
             </Text>
           </button>
 

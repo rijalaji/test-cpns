@@ -534,7 +534,7 @@ export default function DashboardPage() {
                   letterSpacing: "-0.02em",
                 }}
               >
-                UjiASN
+                UjianASN
               </Text>
             </button>
           </Space>
@@ -615,7 +615,7 @@ export default function DashboardPage() {
 
         {/* MOBILE MENU DRAWER */}
         <Drawer
-          title="Menu UjiASN"
+          title="Menu UjianASN"
           placement="left"
           size={260}
           destroyOnHidden
