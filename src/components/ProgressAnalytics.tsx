@@ -6,6 +6,7 @@ import Highcharts from "highcharts";
 import { Typography, Row, Col, Card, Progress, Tag, Button, Empty, Space, Spin } from "antd";
 import { PlayCircleOutlined, WarningOutlined, CheckCircleOutlined } from "@ant-design/icons";
 import { OFFICIAL_SKD_CONFIG, SUBTEST_COLORS } from "@/lib/scoring";
+import { useThemeMode } from "@/lib/theme-store";
 import { ExamEvaluation, Subtest } from "@/types/exam";
 
 const HighchartsReact = dynamic(() => import("highcharts-react-official"), {
@@ -28,6 +29,7 @@ export function ProgressAnalytics({
   evaluations,
   onPracticeTopic,
 }: ProgressAnalyticsProps) {
+  const isDark = useThemeMode() === "dark";
   const fullTryouts = useMemo(
     () =>
       evaluations
@@ -106,15 +108,19 @@ export function ProgressAnalytics({
         categories: fullTryouts.map(
           (ev, idx) => `#${idx + 1} · ${ev.title.replace("Simulasi Tryout SKD CAT ", "")}`
         ),
-        lineColor: "#e2e8f0",
+        lineColor: isDark ? "#334155" : "#e2e8f0",
         tickLength: 0,
         crosshair: {
           width: 1,
-          color: "#cbd5e1",
+          color: isDark ? "#475569" : "#cbd5e1",
           dashStyle: "ShortDot",
         },
         labels: {
-          style: { color: "#475569", fontSize: "11.5px", fontWeight: "500" },
+          style: {
+            color: isDark ? "#cbd5e1" : "#475569",
+            fontSize: "11.5px",
+            fontWeight: "500",
+          },
         },
       },
       yAxis: {
@@ -124,21 +130,21 @@ export function ProgressAnalytics({
         min: 0,
         max: 550,
         tickPositions: [0, 150, 311, 425, 550],
-        gridLineColor: "#f1f5f9",
+        gridLineColor: isDark ? "#303030" : "#f1f5f9",
         labels: {
-          style: { color: "#64748b", fontSize: "11.5px" },
+          style: { color: isDark ? "#94a3b8" : "#64748b", fontSize: "11.5px" },
         },
         plotBands: [
           {
             from: totalPgLine,
             to: 550,
-            color: "rgba(16, 185, 129, 0.045)",
+            color: isDark ? "rgba(16, 185, 129, 0.08)" : "rgba(16, 185, 129, 0.045)",
           },
         ],
         plotLines: [
           {
             value: totalPgLine,
-            color: "#047857",
+            color: isDark ? "#34d399" : "#047857",
             dashStyle: "Dash",
             width: 1.5,
             zIndex: 4,
@@ -148,7 +154,7 @@ export function ProgressAnalytics({
               x: -6,
               y: -6,
               style: {
-                color: "#047857",
+                color: isDark ? "#34d399" : "#047857",
                 fontSize: "11px",
                 fontWeight: "600",
               },
@@ -161,44 +167,52 @@ export function ProgressAnalytics({
         verticalAlign: "bottom",
         itemDistance: 20,
         itemStyle: {
-          color: "#334155",
+          color: isDark ? "#e2e8f0" : "#334155",
           fontSize: "12px",
           fontWeight: "600",
         },
+        itemHoverStyle: {
+          color: isDark ? "#ffffff" : "#0f172a",
+        },
         itemHiddenStyle: {
-          color: "#94a3b8",
+          color: isDark ? "#a1a1aa" : "#94a3b8",
         },
       },
       tooltip: {
         shared: true,
         useHTML: true,
-        backgroundColor: "#ffffff",
-        borderColor: "#cbd5e1",
+        backgroundColor: isDark ? "#262626" : "#ffffff",
+        borderColor: isDark ? "#424242" : "#cbd5e1",
         borderRadius: 10,
         padding: 12,
         shadow: {
-          color: "rgba(15, 23, 42, 0.08)",
+          color: "rgba(15, 23, 42, 0.16)",
           offsetX: 0,
           offsetY: 4,
           width: 12,
         },
-        style: { color: "#0f172a", fontSize: "12.5px" },
+        style: { color: isDark ? "#f1f5f9" : "#0f172a", fontSize: "12.5px" },
       },
       plotOptions: {
         areaspline: {
           lineWidth: 2.8,
           fillColor: {
             linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
-            stops: [
-              [0, "rgba(27, 63, 104, 0.16)"],
-              [1, "rgba(27, 63, 104, 0.01)"],
-            ],
+            stops: isDark
+              ? [
+                  [0, "rgba(96, 165, 250, 0.25)"],
+                  [1, "rgba(96, 165, 250, 0.02)"],
+                ]
+              : [
+                  [0, "rgba(27, 63, 104, 0.16)"],
+                  [1, "rgba(27, 63, 104, 0.01)"],
+                ],
           },
           marker: {
             enabled: true,
             radius: 4.5,
             lineWidth: 2,
-            lineColor: "#ffffff",
+            lineColor: isDark ? "#1d1d1d" : "#ffffff",
           },
         },
         line: {
@@ -208,7 +222,7 @@ export function ProgressAnalytics({
             enabled: true,
             radius: 3.5,
             lineWidth: 1.5,
-            lineColor: "#ffffff",
+            lineColor: isDark ? "#1d1d1d" : "#ffffff",
           },
         },
       },
@@ -216,16 +230,16 @@ export function ProgressAnalytics({
         {
           type: "areaspline",
           name: "Total SKD (550)",
-          color: "#1b3f68",
+          color: isDark ? "#60a5fa" : "#1b3f68",
           dataLabels: {
             enabled: true,
             format: "{y}",
             y: -8,
             style: {
-              color: "#0f172a",
+              color: isDark ? "#f8fafc" : "#0f172a",
               fontSize: "11.5px",
               fontWeight: "700",
-              textOutline: "2px #ffffff",
+              textOutline: isDark ? "2px #1d1d1d" : "2px #ffffff",
             },
           },
           data: fullTryouts.map((ev) => ev.totalScore),
@@ -253,7 +267,7 @@ export function ProgressAnalytics({
         },
       ],
     }),
-    [fullTryouts, totalPgLine]
+    [fullTryouts, totalPgLine, isDark]
   );
 
   if (evaluations.length === 0) {

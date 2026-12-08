@@ -41,6 +41,7 @@ import {
   FileTextOutlined,
   CheckCircleOutlined,
   SafetyCertificateOutlined,
+  YoutubeOutlined,
 } from "@ant-design/icons";
 import {
   addVoucherCode,
@@ -48,7 +49,7 @@ import {
   setPackagePaidStatus,
   useAccessState,
 } from "@/lib/access-store";
-import { useAuthState } from "@/lib/auth-store";
+import { getAuthAccessToken, useAuthState } from "@/lib/auth-store";
 import { countPackageSubtests } from "@/lib/packages";
 import {
   MAX_QUESTIONS_PER_PACKAGE,
@@ -69,6 +70,12 @@ import {
   parseQuestionsFromText,
 } from "@/lib/question-importer";
 import { SUBTEST_COLORS } from "@/lib/scoring";
+import {
+  addTopicVideo,
+  deleteTopicVideo,
+  extractYoutubeId,
+  useTopicVideos,
+} from "@/lib/topic-video-store";
 import { OptionLabel, Question, QuestionOption, Subtest } from "@/types/exam";
 
 const { Header, Content } = Layout;
@@ -103,6 +110,13 @@ export default function AdminPage() {
   const auth = useAuthState();
   const packages = useManagedPackages();
   const accessState = useAccessState();
+  const topicVideos = useTopicVideos();
+
+  const [videoSubtest, setVideoSubtest] = useState<Subtest>("TIU");
+  const [videoTopic, setVideoTopic] = useState("");
+  const [videoChannel, setVideoChannel] = useState("Privat Al Faiz");
+  const [videoTitle, setVideoTitle] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
 
   const [voucherCodeInput, setVoucherCodeInput] = useState("");
   const [voucherLabelInput, setVoucherLabelInput] = useState("");
@@ -274,16 +288,25 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!importModalOpen || archivePdfs.length > 0) return;
-    fetch("/api/archive-pdfs")
-      .then((res) => res.json())
-      .then((data: { files?: string[] }) => {
-        if (Array.isArray(data.files)) {
+    let active = true;
+    void (async () => {
+      try {
+        const token = await getAuthAccessToken();
+        const res = await fetch("/api/archive-pdfs", {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { files?: string[] };
+        if (active && Array.isArray(data.files)) {
           setArchivePdfs(data.files);
         }
-      })
-      .catch(() => {
+      } catch {
         // Silent fallback if archive folder is unavailable
-      });
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [importModalOpen, archivePdfs.length]);
 
   const parsedImport = useMemo(() => {
@@ -315,8 +338,10 @@ export default function AdminPage() {
     try {
       const formData = new FormData();
       formData.append("file", file);
+      const token = await getAuthAccessToken();
       const res = await fetch("/api/parse-pdf", {
         method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         body: formData,
       });
       const data = (await res.json()) as {
@@ -345,9 +370,13 @@ export default function AdminPage() {
     setSelectedArchivePdf(filename);
     setPdfLoading(true);
     try {
+      const token = await getAuthAccessToken();
       const res = await fetch("/api/parse-pdf", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ archiveFilename: filename }),
       });
       const data = (await res.json()) as {
@@ -1147,6 +1176,171 @@ export default function AdminPage() {
                             <Popconfirm
                               title={`Hapus kode ${v.code}?`}
                               onConfirm={() => deleteVoucherCode(v.code)}
+                            >
+                              <Button
+                                size="small"
+                                type="text"
+                                danger
+                                icon={<DeleteOutlined />}
+                              />
+                            </Popconfirm>
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: "videos",
+              label: (
+                <span>
+                  <YoutubeOutlined style={{ color: "#dc2626", marginRight: 6 }} />
+                  Video Pembahasan ({topicVideos.length})
+                </span>
+              ),
+              children: (
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 14,
+                      padding: 20,
+                    }}
+                  >
+                    <Title level={5} style={{ margin: "0 0 12px" }}>
+                      Tambah Video Pembahasan YouTube per Topik
+                    </Title>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                        gap: 10,
+                        alignItems: "center",
+                      }}
+                    >
+                      <Select
+                        value={videoSubtest}
+                        onChange={(v) => setVideoSubtest(v)}
+                        options={[
+                          { label: "TWK", value: "TWK" },
+                          { label: "TIU", value: "TIU" },
+                          { label: "TKP", value: "TKP" },
+                        ]}
+                      />
+                      <Input
+                        placeholder="Topik (mis. Silogisme)"
+                        value={videoTopic}
+                        onChange={(e) => setVideoTopic(e.target.value)}
+                      />
+                      <Input
+                        placeholder="Channel (mis. Privat Al Faiz)"
+                        value={videoChannel}
+                        onChange={(e) => setVideoChannel(e.target.value)}
+                      />
+                      <Input
+                        placeholder="Judul Video"
+                        value={videoTitle}
+                        onChange={(e) => setVideoTitle(e.target.value)}
+                      />
+                      <Input
+                        placeholder="Link YouTube (https://youtube.com/...)"
+                        value={videoUrl}
+                        onChange={(e) => setVideoUrl(e.target.value)}
+                      />
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        style={{ background: "#1b3f68", borderColor: "#1b3f68" }}
+                        onClick={async () => {
+                          const ytId = extractYoutubeId(videoUrl);
+                          if (!videoTopic.trim() || !videoTitle.trim() || !ytId) {
+                            message.warning(
+                              "Lengkapi topik, judul video, dan tautan/ID YouTube yang valid."
+                            );
+                            return;
+                          }
+                          await addTopicVideo({
+                            subtest: videoSubtest,
+                            topic: videoTopic.trim(),
+                            channelName: videoChannel.trim() || "YouTube",
+                            videoTitle: videoTitle.trim(),
+                            youtubeId: ytId,
+                            startSeconds: 0,
+                          });
+                          setVideoTopic("");
+                          setVideoTitle("");
+                          setVideoUrl("");
+                          message.success("Video pembahasan berhasil ditambahkan");
+                        }}
+                      >
+                        Simpan Video
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 14,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <Table
+                      dataSource={topicVideos}
+                      rowKey="id"
+                      size="small"
+                      pagination={{ pageSize: 10 }}
+                      columns={[
+                        {
+                          title: "Subtes",
+                          dataIndex: "subtest",
+                          width: 90,
+                          render: (s: Subtest) => (
+                            <Tag color={SUBTEST_COLORS[s]} style={{ margin: 0, fontWeight: 600 }}>
+                              {s}
+                            </Tag>
+                          ),
+                        },
+                        {
+                          title: "Topik",
+                          dataIndex: "topic",
+                          render: (t: string) => <Text strong>{t}</Text>,
+                        },
+                        {
+                          title: "Channel",
+                          dataIndex: "channelName",
+                          render: (c: string) => <Tag color="red">{c}</Tag>,
+                        },
+                        {
+                          title: "Judul Video",
+                          dataIndex: "videoTitle",
+                        },
+                        {
+                          title: "YouTube",
+                          dataIndex: "youtubeId",
+                          width: 110,
+                          render: (id: string) => (
+                            <a
+                              href={`https://www.youtube.com/watch?v=${id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {id}
+                            </a>
+                          ),
+                        },
+                        {
+                          title: "Aksi",
+                          align: "end" as const,
+                          width: 80,
+                          render: (_, v) => (
+                            <Popconfirm
+                              title="Hapus video ini?"
+                              onConfirm={() => deleteTopicVideo(v.id)}
                             >
                               <Button
                                 size="small"

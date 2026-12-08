@@ -42,8 +42,11 @@ import {
   KeyOutlined,
   BookOutlined,
   MenuOutlined,
+  YoutubeOutlined,
+  RedoOutlined,
 } from "@ant-design/icons";
 import { ProgressAnalytics } from "@/components/ProgressAnalytics";
+import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import {
   isPackageLockedForUser,
   redeemVoucherCode,
@@ -63,8 +66,10 @@ import {
 import {
   createBookmarkReviewSession,
   createNewSession,
+  createWrongReviewSession,
   deleteSession,
 } from "@/lib/storage";
+import { useTopicVideos } from "@/lib/topic-video-store";
 import { useSessions } from "@/lib/use-sessions";
 import { QuestionPackage, Subtest } from "@/types/exam";
 
@@ -76,6 +81,7 @@ type NavSection =
   | "tryout"
   | "subtest"
   | "drilling"
+  | "videos"
   | "bookmarks"
   | "analytics"
   | "history";
@@ -91,6 +97,7 @@ const NAV_ITEMS: Array<{
   { key: "tryout", label: "Tryout SKD", icon: <FileTextOutlined /> },
   { key: "subtest", label: "Latihan Subtes", icon: <AppstoreOutlined /> },
   { key: "drilling", label: "Drilling Topik", icon: <BulbOutlined /> },
+  { key: "videos", label: "Video Materi", icon: <YoutubeOutlined /> },
   { key: "bookmarks", label: "Soal Tersimpan", icon: <BookOutlined /> },
   { key: "analytics", label: "Progres & Analitik", icon: <LineChartOutlined /> },
   { key: "history", label: "Riwayat & Evaluasi", icon: <HistoryOutlined /> },
@@ -152,7 +159,7 @@ function SectionHeader({
         alignItems: "flex-end",
         flexWrap: "wrap",
         gap: 12,
-        paddingBottom: 16,
+        paddingBottom: 12,
         borderBottom: "1px solid #dbe2ea",
       }}
     >
@@ -161,9 +168,8 @@ function SectionHeader({
           level={2}
           style={{
             margin: 0,
-            fontSize: 24,
+            fontSize: 23,
             lineHeight: 1.25,
-            color: "#0f172a",
             letterSpacing: "-0.02em",
           }}
         >
@@ -171,7 +177,7 @@ function SectionHeader({
         </Title>
         <Text
           style={{
-            color: "#475569",
+            color: "var(--app-text-secondary)",
             fontSize: 14,
             display: "block",
             marginTop: 4,
@@ -195,6 +201,7 @@ export default function DashboardPage() {
   const profile = useUserProfile();
   const accessState = useAccessState();
   const bookmarkedIds = useBookmarkedIds();
+  const topicVideos = useTopicVideos();
 
   const { allManagedQuestions, allQuestionMap } = useMemo(() => {
     const map = new Map<string, NonNullable<typeof managedPackages>[number]["questions"][number]>();
@@ -243,6 +250,9 @@ export default function DashboardPage() {
   const [practicePkgId, setPracticePkgId] = useState<string>("paket-a");
   const [practiceTimed, setPracticeTimed] = useState(false);
   const [drillingSubtest, setDrillingSubtest] = useState<SubtestFilter>("ALL");
+  const [videoSubtest, setVideoSubtest] = useState<SubtestFilter>("ALL");
+  const [videoChannel, setVideoChannel] = useState<string>("ALL");
+  const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
 
   useEffect(() => {
     const syncFromUrl = () => {
@@ -331,6 +341,59 @@ export default function DashboardPage() {
       targetPct,
     };
   }, [completedEvaluations, profile.targetScore]);
+
+  const guidedStudy = useMemo(() => {
+    const topicAgg = new Map<
+      string,
+      { subtest: Subtest; topic: string; earned: number; max: number }
+    >();
+    for (const ev of completedEvaluations) {
+      for (const ts of ev.topicStats) {
+        const key = `${ts.subtest}::${ts.topic}`;
+        const prev = topicAgg.get(key);
+        if (prev) {
+          prev.earned += ts.earnedScore;
+          prev.max += ts.maxScore;
+        } else {
+          topicAgg.set(key, {
+            subtest: ts.subtest,
+            topic: ts.topic,
+            earned: ts.earnedScore,
+            max: ts.maxScore,
+          });
+        }
+      }
+    }
+    const weakest =
+      Array.from(topicAgg.values())
+        .map((t) => ({
+          ...t,
+          accuracy: t.max > 0 ? Math.round((t.earned / t.max) * 100) : 0,
+        }))
+        .sort((a, b) => a.accuracy - b.accuracy)[0] ?? null;
+
+    const latestCompleted = sessions.find((s) => s.status === "completed") ?? null;
+    const wrongIds: string[] = [];
+    if (latestCompleted) {
+      for (const qId of latestCompleted.questionIds) {
+        const q = allQuestionMap.get(qId);
+        if (!q) continue;
+        const chosenLabel = latestCompleted.answers[qId];
+        const chosenOpt = q.options.find((o) => o.label === chosenLabel);
+        const score = chosenOpt?.score ?? 0;
+        const isWrongOrSuboptimal = q.subtest === "TKP" ? score < 4 : score < 5;
+        if (isWrongOrSuboptimal) {
+          wrongIds.push(qId);
+        }
+      }
+    }
+
+    return {
+      weakestTopic: weakest,
+      latestTitle: latestCompleted?.title ?? "",
+      wrongQuestionIds: wrongIds,
+    };
+  }, [completedEvaluations, sessions, allQuestionMap]);
 
   const filteredPackages = useMemo(() => {
     return activePackages.filter((pkg) => {
@@ -433,22 +496,9 @@ export default function DashboardPage() {
     NAV_ITEMS.find((i) => i.key === activeNav)?.label ?? "Tryout SKD";
 
   return (
-    <Layout style={{ minHeight: "100dvh", background: "#ffffff" }}>
+    <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)" }}>
       {/* TOP BAR */}
-      <Header
-        style={{
-          background: "#ffffff",
-          borderBottom: "1px solid #e2e8f0",
-          paddingInline: 20,
-          height: 60,
-          display: "flex",
-          alignItems: "center",
-          position: "sticky",
-          top: 0,
-          zIndex: 20,
-          lineHeight: "normal",
-        }}
-      >
+      <Header className="app-top-header">
         <div
           style={{
             width: "100%",
@@ -460,7 +510,7 @@ export default function DashboardPage() {
             gap: 16,
           }}
         >
-          <Space size={10}>
+          <Space size={8}>
             <Button
               type="text"
               size="small"
@@ -469,74 +519,36 @@ export default function DashboardPage() {
               className="v1-mobile-menu-btn"
               onClick={() => setMobileMenuOpen(true)}
             />
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: "#1b3f68",
-                display: "grid",
-                placeItems: "center",
-                color: "#fff",
-              }}
+            <button
+              type="button"
+              className="top-nav-brand"
+              onClick={() => navigateToSection("dashboard")}
             >
-              <TrophyOutlined style={{ fontSize: 16 }} />
-            </div>
-            <Text
-              strong
-              style={{
-                fontSize: 17,
-                letterSpacing: "-0.02em",
-                color: "#0f2942",
-              }}
-            >
-              SIAPCPNS
-            </Text>
+              <span className="brand-mark-badge">
+                <TrophyOutlined style={{ fontSize: 14 }} />
+              </span>
+              <Text
+                strong
+                style={{
+                  fontSize: 15.5,
+                  letterSpacing: "-0.02em",
+                }}
+              >
+                UjiASN
+              </Text>
+            </button>
           </Space>
 
-          <button
-            type="button"
-            onClick={() => router.push("/profile")}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              border: "1px solid #e2e8f0",
-              background: "#f8fafc",
-              borderRadius: 999,
-              paddingBlock: 4,
-              paddingInline: "6px 12px",
-              cursor: "pointer",
-            }}
-          >
-            <span
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 999,
-                background: "#1b3f68",
-                color: "#ffffff",
-                display: "grid",
-                placeItems: "center",
-                fontSize: 13,
-              }}
+          <Space size={8}>
+            <ThemeToggleButton />
+            <Button
+              icon={auth.isAuthenticated ? <UserOutlined /> : undefined}
+              onClick={() => router.push("/profile")}
+              style={{ fontWeight: 500 }}
             >
-              <UserOutlined />
-            </span>
-            <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
-              {auth.isAuthenticated
-                ? auth.fullName || profile.name
-                : "Masuk / Akun"}
-            </Text>
-            {auth.isAuthenticated && (
-              <Tag
-                color={auth.isAdmin ? "blue" : "green"}
-                style={{ margin: 0, fontSize: 11, lineHeight: "18px" }}
-              >
-                {auth.isAdmin ? "Admin" : "Peserta"}
-              </Tag>
-            )}
-          </button>
+              {auth.isAuthenticated ? auth.fullName || profile.name : "Masuk"}
+            </Button>
+          </Space>
         </div>
       </Header>
 
@@ -603,7 +615,7 @@ export default function DashboardPage() {
 
         {/* MOBILE MENU DRAWER */}
         <Drawer
-          title="Menu SiapCPNS"
+          title="Menu UjiASN"
           placement="left"
           size={260}
           destroyOnHidden
@@ -684,7 +696,7 @@ export default function DashboardPage() {
           <Space size={6} style={{ fontSize: 13 }}>
             <Text type="secondary">Beranda</Text>
             <Text type="secondary">&gt;</Text>
-            <Text style={{ color: "#1b3f68", fontWeight: 600 }}>
+            <Text style={{ color: "var(--app-accent)", fontWeight: 600 }}>
               {breadcrumbLabel}
             </Text>
           </Space>
@@ -735,7 +747,7 @@ export default function DashboardPage() {
           {/* VIEW 0: DASHBOARD                                               */}
           {/* =============================================================== */}
           {activeNav === "dashboard" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {auth.isAdmin && (
                 <div
                   style={{
@@ -795,72 +807,193 @@ export default function DashboardPage() {
                 }
               />
 
-              <Row gutter={[14, 14]}>
-                <Col xs={12} sm={6}>
-                  <Card size="small" style={{ borderRadius: 12, borderColor: "#e2e8f0" }}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Target Skor SKD
-                    </Text>
-                    <Title level={3} className="tabular-nums" style={{ margin: "4px 0 6px", color: "#1b3f68" }}>
-                      {profile.targetScore}
-                    </Title>
-                    <Progress
-                      percent={dashboardMetrics.targetPct}
-                      size="small"
-                      showInfo={false}
-                      strokeColor="#1b3f68"
-                    />
-                    <Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
-                      {dashboardMetrics.bestScore > 0
-                        ? `Tercapai ${dashboardMetrics.targetPct}%`
-                        : "Belum ada tryout"}
-                    </Text>
-                  </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                  <Card size="small" style={{ borderRadius: 12, borderColor: "#e2e8f0" }}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Skor Terbaik (550)
-                    </Text>
-                    <Title level={3} className="tabular-nums" style={{ margin: "4px 0 6px", color: "#0f172a" }}>
-                      {dashboardMetrics.bestScore || "-"}
-                    </Title>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Rata-rata: {avgSkdScore ?? "-"}
-                    </Text>
-                  </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                  <Card size="small" style={{ borderRadius: 12, borderColor: "#e2e8f0" }}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Sesi Selesai
-                    </Text>
-                    <Title level={3} className="tabular-nums" style={{ margin: "4px 0 6px", color: "#6d28d9" }}>
-                      {completedEvaluations.length}
-                    </Title>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      {dashboardMetrics.fullTryoutCount} Tryout SKD penuh
-                    </Text>
-                  </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                  <Card size="small" style={{ borderRadius: 12, borderColor: "#e2e8f0" }}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      Lulus Passing Grade
-                    </Text>
-                    <Title level={3} className="tabular-nums" style={{ margin: "4px 0 6px", color: "#047857" }}>
-                      {dashboardMetrics.passCount} / {dashboardMetrics.fullTryoutCount}
-                    </Title>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      TWK 65 · TIU 80 · TKP 166
-                    </Text>
-                  </Card>
-                </Col>
-              </Row>
+              <Card
+                style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
+                styles={{ body: { padding: 0 } }}
+              >
+                <Row>
+                  {[
+                    {
+                      label: "Target Skor SKD",
+                      value: String(profile.targetScore),
+                      sub:
+                        dashboardMetrics.bestScore > 0
+                          ? `Tercapai ${dashboardMetrics.targetPct}% · Maks 550`
+                          : "Belum ada tryout penuh",
+                      color: "var(--app-accent)",
+                    },
+                    {
+                      label: "Skor Terbaik (550)",
+                      value: dashboardMetrics.bestScore
+                        ? String(dashboardMetrics.bestScore)
+                        : "-",
+                      sub: `Rata-rata: ${avgSkdScore ?? "-"}`,
+                      color: undefined,
+                    },
+                    {
+                      label: "Sesi Selesai",
+                      value: String(completedEvaluations.length),
+                      sub: `${dashboardMetrics.fullTryoutCount} Tryout SKD penuh`,
+                      color: "#6d28d9",
+                    },
+                    {
+                      label: "Lulus Passing Grade",
+                      value: `${dashboardMetrics.passCount} / ${dashboardMetrics.fullTryoutCount}`,
+                      sub: "TWK 65 · TIU 80 · TKP 166",
+                      color: "#047857",
+                    },
+                  ].map((kpi) => (
+                    <Col xs={12} sm={6} key={kpi.label} className="dashboard-kpi-cell">
+                      <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
+                        {kpi.label}
+                      </Text>
+                      <Title
+                        level={3}
+                        className="tabular-nums"
+                        style={{ margin: "4px 0 4px", color: kpi.color }}
+                      >
+                        {kpi.value}
+                      </Title>
+                      <Text type="secondary" className="tabular-nums" style={{ fontSize: 12, display: "block" }}>
+                        {kpi.sub}
+                      </Text>
+                    </Col>
+                  ))}
+                </Row>
+              </Card>
+
+              {(guidedStudy.weakestTopic || guidedStudy.wrongQuestionIds.length > 0) && (
+                <Row gutter={[14, 14]}>
+                  {guidedStudy.weakestTopic && (
+                    <Col xs={24} md={guidedStudy.wrongQuestionIds.length > 0 ? 12 : 24}>
+                      <Card
+                        style={{ borderRadius: 14, borderColor: "#e2e8f0", height: "100%" }}
+                        styles={{ body: { padding: "12px 16px" } }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 12,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+                            <Space size={6} style={{ marginBottom: 4 }}>
+                              <Tag color={SUBTEST_META[guidedStudy.weakestTopic.subtest].color} style={{ margin: 0, fontWeight: 600 }}>
+                                {guidedStudy.weakestTopic.subtest}
+                              </Tag>
+                              <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
+                                Fokus Latihan Hari Ini
+                              </Text>
+                            </Space>
+                            <Text strong style={{ fontSize: 15, color: "#0f172a", display: "block" }}>
+                              {guidedStudy.weakestTopic.topic}
+                            </Text>
+                            <Text type="secondary" className="tabular-nums" style={{ fontSize: 12.5 }}>
+                              Akurasi saat ini: {guidedStudy.weakestTopic.accuracy}%
+                            </Text>
+                          </div>
+
+                          <Button
+                            size="small"
+                            icon={<PlayCircleOutlined />}
+                            onClick={() => {
+                              const hasTopicInPkg = practicePackage?.questions.some(
+                                (q) => q.topic === guidedStudy.weakestTopic!.topic
+                              );
+                              if (hasTopicInPkg) {
+                                handleStartTopic(guidedStudy.weakestTopic!.topic);
+                              } else {
+                                navigateToSection("drilling");
+                              }
+                            }}
+                            style={{
+                              borderRadius: 8,
+                              height: 32,
+                              paddingInline: 14,
+                              fontWeight: 600,
+                              borderColor: "#cbd5e1",
+                              color: "#1b3f68",
+                              background: "#f8fafc",
+                            }}
+                          >
+                            Latih Topik
+                          </Button>
+                        </div>
+                      </Card>
+                    </Col>
+                  )}
+
+                  {guidedStudy.wrongQuestionIds.length > 0 && (
+                    <Col xs={24} md={guidedStudy.weakestTopic ? 12 : 24}>
+                      <Card
+                        style={{ borderRadius: 14, borderColor: "#e2e8f0", height: "100%" }}
+                        styles={{ body: { padding: "12px 16px" } }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 12,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+                            <Space size={6} style={{ marginBottom: 4 }}>
+                              <Tag color="warning" style={{ margin: 0, fontWeight: 600 }}>
+                                Perlu Diulang
+                              </Tag>
+                              <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
+                                Soal Salah Terakhir
+                              </Text>
+                            </Space>
+                            <Text strong style={{ fontSize: 15, color: "#0f172a", display: "block" }} className="tabular-nums">
+                              {guidedStudy.wrongQuestionIds.length} soal belum optimal
+                            </Text>
+                            <Text type="secondary" style={{ fontSize: 12.5, display: "block", lineHeight: 1.4 }}>
+                              Dari {guidedStudy.latestTitle}
+                            </Text>
+                          </div>
+
+                          <Button
+                            size="small"
+                            icon={<RedoOutlined />}
+                            onClick={() => {
+                              const s = createWrongReviewSession({
+                                sourceTitle: guidedStudy.latestTitle,
+                                wrongQuestionIds: guidedStudy.wrongQuestionIds,
+                              });
+                              router.push(`/exam/${s.id}`);
+                            }}
+                            style={{
+                              borderRadius: 8,
+                              height: 32,
+                              paddingInline: 14,
+                              fontWeight: 600,
+                              borderColor: "#cbd5e1",
+                              color: "#1b3f68",
+                              background: "#f8fafc",
+                            }}
+                          >
+                            Ulangi Soal
+                          </Button>
+                        </div>
+                      </Card>
+                    </Col>
+                  )}
+                </Row>
+              )}
 
               <Card
                 title="Kesiapan Passing Grade Subtes"
-                style={{ borderRadius: 14, borderColor: "#e2e8f0" }}
+                style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
+                styles={{
+                  header: { padding: "10px 18px", minHeight: 42 },
+                  body: { padding: dashboardMetrics.latestFullTryout ? 0 : "14px 18px" },
+                }}
                 extra={
                   dashboardMetrics.latestFullTryout && (
                     <Button
@@ -875,7 +1008,7 @@ export default function DashboardPage() {
                 }
               >
                 {dashboardMetrics.latestFullTryout ? (
-                  <Row gutter={[16, 16]}>
+                  <Row>
                     {(["TWK", "TIU", "TKP"] as const).map((sub) => {
                       const breakdown =
                         dashboardMetrics.latestFullTryout!.subtestScores[sub];
@@ -884,53 +1017,51 @@ export default function DashboardPage() {
                       const pg = OFFICIAL_SKD_CONFIG[sub].passingGrade;
                       const passed = score >= pg;
                       const pct = Math.min(100, Math.round((score / maxScore) * 100));
+                      const barColor = passed
+                        ? "#22c55e"
+                        : sub === "TWK"
+                        ? "#3b82f6"
+                        : sub === "TIU"
+                        ? "#8b5cf6"
+                        : "#06b6d4";
                       return (
-                        <Col xs={24} md={8} key={sub}>
+                        <Col xs={24} md={8} key={sub} className="dashboard-subtest-cell">
                           <div
                             style={{
-                              padding: 14,
-                              borderRadius: 12,
-                              background: "#f8fafc",
-                              border: "1px solid #e2e8f0",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              marginBottom: 6,
                             }}
                           >
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "center",
-                                marginBottom: 8,
-                              }}
-                            >
-                              <Text strong style={{ color: SUBTEST_COLORS[sub] }}>
-                                {sub}
-                              </Text>
-                              <Tag color={passed ? "success" : "warning"} style={{ margin: 0 }}>
-                                {passed ? "Lulus PG" : `Perlu +${pg - score}`}
-                              </Tag>
-                            </div>
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "baseline",
-                                marginBottom: 6,
-                              }}
-                            >
-                              <Text strong className="tabular-nums" style={{ fontSize: 20 }}>
-                                {score}
-                              </Text>
-                              <Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
-                                PG {pg} · Maks {maxScore}
-                              </Text>
-                            </div>
-                            <Progress
-                              percent={pct}
-                              showInfo={false}
-                              size="small"
-                              strokeColor={passed ? "#047857" : SUBTEST_COLORS[sub]}
-                            />
+                            <Text strong style={{ color: SUBTEST_COLORS[sub] }}>
+                              {sub}
+                            </Text>
+                            <Tag color={passed ? "success" : "warning"} style={{ margin: 0 }}>
+                              {passed ? "Lulus PG" : `Perlu +${pg - score}`}
+                            </Tag>
                           </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "baseline",
+                              marginBottom: 8,
+                            }}
+                          >
+                            <Text strong className="tabular-nums" style={{ fontSize: 22 }}>
+                              {score}
+                            </Text>
+                            <Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
+                              PG {pg} · Maks {maxScore}
+                            </Text>
+                          </div>
+                          <Progress
+                            percent={pct}
+                            showInfo={false}
+                            size="small"
+                            strokeColor={barColor}
+                          />
                         </Col>
                       );
                     })}
@@ -1748,7 +1879,281 @@ export default function DashboardPage() {
           )}
 
           {/* =============================================================== */}
-          {/* VIEW 4: SOAL TERSIMPAN (BOOKMARK)                               */}
+          {/* VIEW 4: VIDEO MATERI                                            */}
+          {/* =============================================================== */}
+          {activeNav === "videos" && (() => {
+            const channelOptions = Array.from(
+              new Set(topicVideos.map((v) => v.channelName))
+            ).sort();
+            const filteredVideos = topicVideos.filter((v) => {
+              if (videoSubtest !== "ALL" && v.subtest !== videoSubtest) return false;
+              if (videoChannel !== "ALL" && v.channelName !== videoChannel) return false;
+              return true;
+            });
+
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                <SectionHeader
+                  title="Video Materi & Pembahasan"
+                  subtitle="Pelajari konsep dan trik cepat dari tutor pilihan berdasarkan subtes, lalu langsung praktik soalnya."
+                />
+
+                {/* Toolbar */}
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "12px 24px",
+                    background: "#ffffff",
+                    border: "1px solid #dbe2ea",
+                    borderRadius: 12,
+                    padding: "12px 16px",
+                  }}
+                >
+                  <Space size={8} wrap>
+                    {(["ALL", "TWK", "TIU", "TKP"] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setVideoSubtest(s)}
+                        className={`filter-pill${videoSubtest === s ? " is-active" : ""}`}
+                      >
+                        {s === "ALL" ? "Semua Subtes" : s}
+                      </button>
+                    ))}
+                  </Space>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <Text strong style={{ fontSize: 13, color: "#334155" }}>
+                      Tutor
+                    </Text>
+                    <Select
+                      value={videoChannel}
+                      onChange={setVideoChannel}
+                      style={{ width: 190 }}
+                      options={[
+                        { label: "Semua Channel", value: "ALL" },
+                        ...channelOptions.map((c) => ({ label: c, value: c })),
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                {filteredVideos.length === 0 ? (
+                  <Card style={{ borderRadius: 14, borderColor: "#e2e8f0" }}>
+                    <Empty description="Tidak ada video yang sesuai dengan filter ini." />
+                  </Card>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                    {(["TWK", "TIU", "TKP"] as Subtest[]).map((sub) => {
+                      const groupVideos = filteredVideos.filter((v) => v.subtest === sub);
+                      if (groupVideos.length === 0) return null;
+                      const meta = SUBTEST_META[sub];
+                      return (
+                        <Card
+                          key={sub}
+                          style={{
+                            borderRadius: 14,
+                            borderColor: "#e2e8f0",
+                            overflow: "hidden",
+                          }}
+                          styles={{
+                            header: {
+                              padding: "14px 20px",
+                              background: "#f8fafc",
+                              borderBottom: "1px solid #e2e8f0",
+                            },
+                            body: { padding: 0 },
+                          }}
+                          title={
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 12,
+                              }}
+                            >
+                              <Space size={12}>
+                                <span
+                                  style={{
+                                    width: 32,
+                                    height: 32,
+                                    borderRadius: 9,
+                                    background: meta.bg,
+                                    display: "inline-grid",
+                                    placeItems: "center",
+                                    fontSize: 15,
+                                  }}
+                                >
+                                  {meta.icon}
+                                </span>
+                                <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+                                  {sub} — {meta.title}
+                                </Text>
+                              </Space>
+                              <Tag color={meta.color} style={{ margin: 0, fontWeight: 600 }}>
+                                {groupVideos.length} video
+                              </Tag>
+                            </div>
+                          }
+                        >
+                          {groupVideos.map((video, idx) => {
+                            const isPlaying = playingVideoId === video.id;
+                            const embedUrl = `https://www.youtube-nocookie.com/embed/${video.youtubeId}?rel=0${
+                              video.startSeconds > 0 ? `&start=${video.startSeconds}` : ""
+                            }`;
+                            const matchingTopicInPkg = practicePackage?.questions.find(
+                              (q) =>
+                                q.subtest === video.subtest &&
+                                q.topic.toLowerCase() === video.topic.toLowerCase()
+                            )?.topic;
+
+                            return (
+                              <div
+                                key={video.id}
+                                style={{
+                                  borderTop: idx === 0 ? "none" : "1px solid #f1f5f9",
+                                  background: isPlaying ? "#f8fafc" : "#ffffff",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    flexWrap: "wrap",
+                                    gap: 14,
+                                    padding: "14px 20px",
+                                  }}
+                                >
+                                  <div style={{ minWidth: 0, flex: "1 1 300px" }}>
+                                    <Text
+                                      strong
+                                      style={{
+                                        fontSize: 14.5,
+                                        color: "#0f172a",
+                                        display: "block",
+                                        lineHeight: 1.4,
+                                        marginBottom: 4,
+                                      }}
+                                    >
+                                      {video.videoTitle}
+                                    </Text>
+                                    <Space size={8} wrap>
+                                      <span
+                                        style={{
+                                          background: "#f8fafc",
+                                          border: "1px solid #e2e8f0",
+                                          color: "#334155",
+                                          borderRadius: 6,
+                                          padding: "1px 8px",
+                                          fontSize: 12,
+                                          fontWeight: 600,
+                                        }}
+                                      >
+                                        {video.topic}
+                                      </span>
+                                      <Text type="secondary" style={{ fontSize: 12.5 }}>
+                                        Tutor: {video.channelName}
+                                      </Text>
+                                    </Space>
+                                  </div>
+
+                                  <Space size={8} wrap>
+                                    <Button
+                                      size="small"
+                                      type={isPlaying ? "default" : "primary"}
+                                      icon={<PlayCircleOutlined />}
+                                      onClick={() =>
+                                        setPlayingVideoId(isPlaying ? null : video.id)
+                                      }
+                                      style={
+                                        isPlaying
+                                          ? { borderRadius: 8, height: 32, paddingInline: 12 }
+                                          : {
+                                              background: "#1b3f68",
+                                              borderColor: "#1b3f68",
+                                              borderRadius: 8,
+                                              height: 32,
+                                              paddingInline: 12,
+                                              fontWeight: 600,
+                                            }
+                                      }
+                                    >
+                                      {isPlaying ? "Tutup" : "Putar Video"}
+                                    </Button>
+                                    <Button
+                                      size="small"
+                                      onClick={() => {
+                                        if (matchingTopicInPkg) {
+                                          handleStartTopic(matchingTopicInPkg);
+                                        } else {
+                                          setDrillingSubtest(video.subtest);
+                                          navigateToSection("drilling");
+                                        }
+                                      }}
+                                      style={{
+                                        borderRadius: 8,
+                                        height: 32,
+                                        paddingInline: 12,
+                                        fontWeight: 600,
+                                        borderColor: "#cbd5e1",
+                                        color: "#1b3f68",
+                                        background: "#f8fafc",
+                                      }}
+                                    >
+                                      Latih Topik
+                                    </Button>
+                                  </Space>
+                                </div>
+
+                                {isPlaying && (
+                                  <div style={{ padding: "0 20px 18px" }}>
+                                    <div
+                                      style={{
+                                        position: "relative",
+                                        width: "100%",
+                                        paddingTop: "56.25%",
+                                        borderRadius: 12,
+                                        overflow: "hidden",
+                                        background: "#0f172a",
+                                        border: "1px solid #e2e8f0",
+                                      }}
+                                    >
+                                      <iframe
+                                        src={embedUrl}
+                                        title={video.videoTitle}
+                                        loading="lazy"
+                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                        allowFullScreen
+                                        style={{
+                                          position: "absolute",
+                                          inset: 0,
+                                          width: "100%",
+                                          height: "100%",
+                                          border: 0,
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </Card>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* =============================================================== */}
+          {/* VIEW 5: SOAL TERSIMPAN (BOOKMARK)                               */}
           {/* =============================================================== */}
           {activeNav === "bookmarks" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>

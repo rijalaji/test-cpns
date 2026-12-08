@@ -16,7 +16,6 @@
     "highcharts": "^13.1.1",
     "highcharts-react-official": "^3.2.3",
     "next": "16.4.6",
-    "next.js": "^1.0.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "unpdf": "^2.2.3"

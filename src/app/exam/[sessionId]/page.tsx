@@ -42,6 +42,7 @@ import {
   ReadOutlined,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
+import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import { useManagedPackages } from "@/lib/package-store";
 import { SUBTEST_COLORS, formatTime } from "@/lib/scoring";
@@ -790,6 +791,8 @@ export default function ExamPage() {
                 {focusMode ? "Keluar Fokus" : "Mode Fokus"}
               </Button>
             </Tooltip>
+
+            <ThemeToggleButton size="small" />
 
             <Tooltip title={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh (Fullscreen)"}>
               <Button

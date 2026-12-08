@@ -33,9 +33,12 @@ import {
   FileSearchOutlined,
 } from "@ant-design/icons";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
+import { ThemeToggleButton } from "@/components/ThemeProviderShell";
+import { TopicVideoEmbed } from "@/components/TopicVideoEmbed";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import { useManagedPackages } from "@/lib/package-store";
 import { useUserProfile } from "@/lib/profile-store";
+import { findVideosForTopic, useTopicVideos } from "@/lib/topic-video-store";
 import {
   buildSimulatedLeaderboard,
   estimateNationalRank,
@@ -61,6 +64,7 @@ export default function ResultPage() {
   const managedPackages = useManagedPackages();
   const bookmarkedIds = useBookmarkedIds();
   const profile = useUserProfile();
+  const topicVideos = useTopicVideos();
   const [activeTab, setActiveTab] = useState<ResultTab>("summary");
   const [filter, setFilter] = useState<ReviewFilter>("all");
   const [subtestReviewFilter, setSubtestReviewFilter] = useState<"ALL" | Subtest>("ALL");
@@ -229,6 +233,7 @@ export default function ResultPage() {
             </Title>
           </Space>
           <Space wrap size={8}>
+            <ThemeToggleButton />
             <Button icon={<PrinterOutlined />} onClick={() => window.print()}>
               Cetak / PDF
             </Button>
@@ -1201,6 +1206,13 @@ export default function ResultPage() {
                                 <Text style={{ fontSize: 13.5, color: "#334155", lineHeight: 1.6 }}>
                                   {q.explanation}
                                 </Text>
+                                <TopicVideoEmbed
+                                  videos={findVideosForTopic(
+                                    topicVideos,
+                                    q.subtest,
+                                    q.topic
+                                  )}
+                                />
                               </div>
                             </Card>
                           );

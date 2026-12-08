@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   App as AntdApp,
@@ -14,14 +15,12 @@ import {
   Popconfirm,
   Progress,
   Row,
-  Segmented,
   Space,
   Spin,
   Tag,
   Typography,
 } from "antd";
 import {
-  ArrowLeftOutlined,
   DeleteOutlined,
   LockOutlined,
   LogoutOutlined,
@@ -33,11 +32,15 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import {
+  sendPasswordResetEmail,
   signInWithEmail,
+  signInWithGoogle,
   signOutUser,
   signUpWithEmail,
+  updateUserPassword,
   useAuthState,
 } from "@/lib/auth-store";
+import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import { getAllManagedQuestions } from "@/lib/package-store";
 import {
   DEFAULT_USER_PROFILE,
@@ -72,22 +75,15 @@ function ParticipantProfileForm({
   };
 
   return (
-    <Card
-      style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
-      styles={{
-        header: {
-          padding: "14px 20px",
-          background: "#f8fafc",
-          borderBottom: "1px solid #e2e8f0",
-        },
-        body: { padding: "20px" },
-      }}
-      title={
-        <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
-          Pengaturan Target &amp; Identitas Peserta
+    <div className="profile-panel">
+      <div style={{ marginBottom: 16 }}>
+        <Text strong style={{ fontSize: 15, color: "var(--app-text)", display: "block" }}>
+          Pengaturan Target &amp; Identitas
         </Text>
-      }
-    >
+        <Text style={{ fontSize: 13, color: "var(--app-text-secondary)" }}>
+          Perbarui nama tampilan, formasi tujuan, dan target skor SKD Anda.
+        </Text>
+      </div>
       <Form
         form={form}
         layout="vertical"
@@ -132,8 +128,8 @@ function ParticipantProfileForm({
             justifyContent: "space-between",
             flexWrap: "wrap",
             gap: 12,
-            paddingTop: 12,
-            borderTop: "1px solid #f1f5f9",
+            paddingTop: 14,
+            borderTop: "1px solid var(--app-border-subtle)",
           }}
         >
           <Button
@@ -160,7 +156,7 @@ function ParticipantProfileForm({
           </Popconfirm>
         </div>
       </Form>
-    </Card>
+    </div>
   );
 }
 
@@ -170,8 +166,19 @@ export default function ProfilePage() {
   const auth = useAuthState();
   const profile = useUserProfile();
   const sessions = useSessions();
-  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [authTab, setAuthTab] = useState<"login" | "register" | "forgot">("login");
+  const [profileTab, setProfileTab] = useState<"overview" | "settings">("overview");
   const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [resetMode, setResetMode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("mode") === "reset") {
+      setResetMode(true);
+    }
+  }, []);
 
   const stats = useMemo(() => {
     const allQuestions = getAllManagedQuestions();
@@ -194,12 +201,26 @@ export default function ProfilePage() {
         : 0;
     const passCount = fullTryouts.filter((e) => e.passedAllPassingGrades).length;
 
+    const recentRows = completed.slice(0, 6).map((e) => ({
+      id: e.sessionId,
+      title: e.title,
+      mode:
+        e.mode === "tryout_cat"
+          ? "Tryout CAT"
+          : e.mode === "practice_subtest"
+          ? "Latihan Subtes"
+          : "Drilling Topik",
+      score: `${e.totalScore} / ${e.maxTotalScore}`,
+      passed: e.mode === "tryout_cat" ? e.passedAllPassingGrades : null,
+    }));
+
     return {
       totalCompleted: completed.length,
       fullTryoutCount: fullTryouts.length,
       avgScore,
       bestScore,
       passCount,
+      recentRows,
     };
   }, [sessions]);
 
@@ -257,6 +278,40 @@ export default function ProfilePage() {
     }
   };
 
+  const handleGoogleAuth = async () => {
+    setGoogleSubmitting(true);
+    const res = await signInWithGoogle();
+    if (!res.ok) {
+      setGoogleSubmitting(false);
+      message.error(res.error || "Gagal menghubungkan akun Google.");
+    }
+  };
+
+  const handleForgotPassword = async (values: { email: string }) => {
+    setAuthSubmitting(true);
+    const res = await sendPasswordResetEmail(values.email);
+    setAuthSubmitting(false);
+    if (!res.ok) {
+      message.error(res.error || "Gagal mengirim tautan reset kata sandi.");
+      return;
+    }
+    message.success("Tautan reset kata sandi telah dikirim ke email Anda.");
+    setAuthTab("login");
+  };
+
+  const handleUpdatePassword = async (values: { password: string }) => {
+    setAuthSubmitting(true);
+    const res = await updateUserPassword(values.password);
+    setAuthSubmitting(false);
+    if (!res.ok) {
+      message.error(res.error || "Gagal memperbarui kata sandi.");
+      return;
+    }
+    message.success("Kata sandi berhasil diperbarui.");
+    setResetMode(false);
+    router.replace("/profile");
+  };
+
   const handleLogout = async () => {
     const res = await signOutUser();
     if (!res.ok) {
@@ -266,514 +321,893 @@ export default function ProfilePage() {
     message.success("Anda telah keluar dari akun");
   };
 
-  return (
-    <Layout style={{ minHeight: "100dvh", background: "#f8fafc" }}>
-      <Header
+  if (!auth.loading && resetMode && auth.isAuthenticated) {
+    return (
+      <Layout
         style={{
-          background: "#ffffff",
-          borderBottom: "1px solid #e2e8f0",
-          paddingInline: 20,
-          height: 60,
+          minHeight: "100dvh",
+          background: "var(--app-bg)",
           display: "flex",
-          alignItems: "center",
-          position: "sticky",
-          top: 0,
-          zIndex: 20,
-          lineHeight: "normal",
+          flexDirection: "column",
         }}
       >
         <div
           style={{
             width: "100%",
-            maxWidth: 920,
+            padding: "16px 20px 0",
+            display: "flex",
+            justifyContent: "flex-end",
+          }}
+        >
+          <ThemeToggleButton />
+        </div>
+        <main
+          style={{
+            flex: 1,
+            display: "grid",
+            placeItems: "center",
+            padding: "12px 20px 36px",
+          }}
+        >
+          <div className="auth-card">
+            <div style={{ marginBottom: 18 }}>
+              <Title
+                level={4}
+                style={{
+                  margin: "0 0 2px",
+                  fontSize: 20,
+                  color: "var(--app-text)",
+                  letterSpacing: "-0.02em",
+                }}
+              >
+                Atur Kata Sandi Baru
+              </Title>
+              <Text style={{ fontSize: 13, color: "var(--app-text-secondary)" }}>
+                Masukkan kata sandi baru minimal 6 karakter untuk akun Anda.
+              </Text>
+            </div>
+            <Form
+              className="auth-form"
+              layout="vertical"
+              requiredMark={false}
+              onFinish={handleUpdatePassword}
+            >
+              <Form.Item
+                name="password"
+                label="Kata Sandi Baru"
+                rules={[
+                  { required: true, message: "Kata sandi wajib diisi" },
+                  { min: 6, message: "Minimal 6 karakter" },
+                ]}
+                style={{ marginBottom: 16 }}
+              >
+                <Input.Password
+                  prefix={<LockOutlined style={{ color: "var(--app-text-secondary)" }} />}
+                  placeholder="Minimal 6 karakter"
+                  autoComplete="new-password"
+                  style={{ height: 40 }}
+                />
+              </Form.Item>
+              <Button
+                type="primary"
+                htmlType="submit"
+                block
+                className="btn-primary-gradient"
+                loading={authSubmitting}
+                style={{ height: 40 }}
+              >
+                Simpan Kata Sandi
+              </Button>
+            </Form>
+          </div>
+        </main>
+      </Layout>
+    );
+  }
+
+  if (!auth.loading && !auth.isAuthenticated) {
+    const isRegister = authTab === "register";
+    const isForgot = authTab === "forgot";
+    return (
+      <Layout
+        style={{
+          minHeight: "100dvh",
+          background: "var(--app-bg)",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        <div
+          style={{
+            width: "100%",
+            padding: "16px 20px 0",
+            display: "flex",
+            justifyContent: "flex-end",
+          }}
+        >
+          <ThemeToggleButton />
+        </div>
+
+        <main
+          style={{
+            flex: 1,
+            display: "grid",
+            placeItems: "center",
+            padding: "12px 20px 36px",
+          }}
+        >
+          <div className="auth-card">
+            <div style={{ marginBottom: 18 }}>
+              <Space size={8} style={{ marginBottom: 10 }}>
+                <div
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: 8,
+                    background: "#1b3f68",
+                    color: "#ffffff",
+                    display: "grid",
+                    placeItems: "center",
+                  }}
+                >
+                  <TrophyOutlined style={{ fontSize: 14 }} />
+                </div>
+                <Text
+                  strong
+                  style={{
+                    fontSize: 14,
+                    color: "var(--app-text)",
+                    letterSpacing: "-0.01em",
+                  }}
+                >
+                  UjiASN
+                </Text>
+              </Space>
+
+              <Title
+                level={4}
+                style={{
+                  margin: "0 0 2px",
+                  fontSize: 20,
+                  color: "var(--app-text)",
+                  letterSpacing: "-0.02em",
+                }}
+              >
+                {isForgot
+                  ? "Reset Kata Sandi"
+                  : isRegister
+                  ? "Buat Akun Peserta"
+                  : "Masuk ke UjiASN"}
+              </Title>
+              <Text style={{ fontSize: 13, color: "var(--app-text-secondary)" }}>
+                {isForgot
+                  ? "Kami akan mengirim tautan reset ke email terdaftar Anda."
+                  : isRegister
+                  ? "Simpan progres tryout dan target skor Anda."
+                  : "Lanjutkan latihan SKD dan pantau progres skor Anda."}
+              </Text>
+            </div>
+
+            {!isForgot && (
+              <>
+                <button
+                  type="button"
+                  className="btn-google-auth"
+                  onClick={handleGoogleAuth}
+                  disabled={googleSubmitting || authSubmitting}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                  <span>
+                    {googleSubmitting
+                      ? "Menghubungkan Google..."
+                      : isRegister
+                      ? "Daftar dengan Google"
+                      : "Lanjutkan dengan Google"}
+                  </span>
+                </button>
+
+                <div className="auth-divider">atau</div>
+              </>
+            )}
+
+            {isForgot ? (
+              <Form
+                className="auth-form"
+                layout="vertical"
+                requiredMark={false}
+                onFinish={handleForgotPassword}
+              >
+                <Form.Item
+                  name="email"
+                  label="Email"
+                  rules={[
+                    { required: true, message: "Email wajib diisi" },
+                    { type: "email", message: "Format email tidak valid" },
+                  ]}
+                  style={{ marginBottom: 16 }}
+                >
+                  <Input
+                    prefix={<MailOutlined style={{ color: "var(--app-text-secondary)" }} />}
+                    placeholder="nama@email.com"
+                    autoComplete="email"
+                    style={{ height: 40 }}
+                  />
+                </Form.Item>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  block
+                  className="btn-primary-gradient"
+                  loading={authSubmitting}
+                  style={{ height: 40 }}
+                >
+                  Kirim Tautan Reset
+                </Button>
+              </Form>
+            ) : !isRegister ? (
+              <Form
+                className="auth-form"
+                layout="vertical"
+                requiredMark={false}
+                onFinish={handleLogin}
+              >
+                <Form.Item
+                  name="email"
+                  label="Email"
+                  rules={[
+                    { required: true, message: "Email wajib diisi" },
+                    { type: "email", message: "Format email tidak valid" },
+                  ]}
+                >
+                  <Input
+                    prefix={<MailOutlined style={{ color: "var(--app-text-secondary)" }} />}
+                    placeholder="nama@email.com"
+                    autoComplete="email"
+                    style={{ height: 40 }}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="password"
+                  label={
+                    <div
+                      style={{
+                        width: "100%",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <span>Kata Sandi</span>
+                      <button
+                        type="button"
+                        className="auth-switch-btn"
+                        style={{ fontSize: 12, fontWeight: 500 }}
+                        onClick={() => setAuthTab("forgot")}
+                      >
+                        Lupa kata sandi?
+                      </button>
+                    </div>
+                  }
+                  rules={[{ required: true, message: "Kata sandi wajib diisi" }]}
+                  style={{ marginBottom: 16 }}
+                >
+                  <Input.Password
+                    prefix={<LockOutlined style={{ color: "var(--app-text-secondary)" }} />}
+                    placeholder="Masukkan kata sandi"
+                    autoComplete="current-password"
+                    style={{ height: 40 }}
+                  />
+                </Form.Item>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  block
+                  className="btn-primary-gradient"
+                  loading={authSubmitting}
+                  disabled={googleSubmitting}
+                  style={{ height: 40 }}
+                >
+                  Masuk
+                </Button>
+              </Form>
+            ) : (
+              <Form
+                className="auth-form"
+                layout="vertical"
+                requiredMark={false}
+                onFinish={handleRegister}
+              >
+                <Form.Item
+                  name="fullName"
+                  label="Nama Lengkap"
+                  rules={[{ required: true, message: "Nama wajib diisi" }]}
+                >
+                  <Input
+                    prefix={<UserOutlined style={{ color: "var(--app-text-secondary)" }} />}
+                    placeholder="Nama lengkap Anda"
+                    autoComplete="name"
+                    style={{ height: 40 }}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="email"
+                  label="Email"
+                  rules={[
+                    { required: true, message: "Email wajib diisi" },
+                    { type: "email", message: "Format email tidak valid" },
+                  ]}
+                >
+                  <Input
+                    prefix={<MailOutlined style={{ color: "var(--app-text-secondary)" }} />}
+                    placeholder="nama@email.com"
+                    autoComplete="email"
+                    style={{ height: 40 }}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="password"
+                  label="Kata Sandi (min. 6 karakter)"
+                  rules={[
+                    { required: true, message: "Kata sandi wajib diisi" },
+                    { min: 6, message: "Minimal 6 karakter" },
+                  ]}
+                  style={{ marginBottom: 16 }}
+                >
+                  <Input.Password
+                    prefix={<LockOutlined style={{ color: "var(--app-text-secondary)" }} />}
+                    placeholder="Minimal 6 karakter"
+                    autoComplete="new-password"
+                    style={{ height: 40 }}
+                  />
+                </Form.Item>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  block
+                  className="btn-primary-gradient"
+                  loading={authSubmitting}
+                  disabled={googleSubmitting}
+                  style={{ height: 40 }}
+                >
+                  Daftar
+                </Button>
+              </Form>
+            )}
+
+            <div style={{ marginTop: 16, textAlign: "center" }}>
+              <Text style={{ fontSize: 13, color: "var(--app-text-secondary)" }}>
+                {isForgot
+                  ? "Ingat kata sandi? "
+                  : isRegister
+                  ? "Sudah punya akun? "
+                  : "Belum punya akun? "}
+              </Text>
+              <button
+                type="button"
+                className="auth-switch-btn"
+                onClick={() =>
+                  setAuthTab(isForgot ? "login" : isRegister ? "login" : "register")
+                }
+              >
+                {isForgot || isRegister ? "Masuk" : "Daftar"}
+              </button>
+            </div>
+
+            <div
+              style={{
+                marginTop: 14,
+                paddingTop: 12,
+                borderTop: "1px solid var(--app-border-subtle)",
+                textAlign: "center",
+                fontSize: 11.5,
+                color: "var(--app-text-secondary)",
+              }}
+            >
+              <Link href="/privacy" style={{ color: "var(--app-text-secondary)" }}>
+                Kebijakan Privasi
+              </Link>
+              {" · "}
+              <Link href="/terms" style={{ color: "var(--app-text-secondary)" }}>
+                Syarat &amp; Ketentuan
+              </Link>
+            </div>
+          </div>
+        </main>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)" }}>
+      <Header className="app-top-header">
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 1140,
             marginInline: "auto",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: 12,
+            gap: 16,
           }}
         >
-          <Space size={12}>
-            <Button icon={<ArrowLeftOutlined />} onClick={() => router.push("/")}>
-              Beranda
-            </Button>
-            <Title level={5} style={{ margin: 0, color: "#0f172a" }}>
-              {auth.isAuthenticated
-                ? auth.isAdmin
-                  ? "Profil Administrator"
-                  : "Profil Peserta"
-                : "Masuk & Akun"}
-            </Title>
-          </Space>
+          <button
+            type="button"
+            className="top-nav-brand"
+            onClick={() => router.push("/")}
+          >
+            <span className="brand-mark-badge">
+              <TrophyOutlined style={{ fontSize: 14 }} />
+            </span>
+            <Text
+              strong
+              style={{
+                fontSize: 15.5,
+                letterSpacing: "-0.02em",
+              }}
+            >
+              UjiASN
+            </Text>
+          </button>
 
           <Space size={8}>
-            {auth.isAuthenticated && (
-              <Tag color={auth.isAdmin ? "blue" : "green"} style={{ margin: 0, fontWeight: 600 }}>
-                {auth.isAdmin ? "Administrator" : "Peserta"}
-              </Tag>
-            )}
+            <ThemeToggleButton />
             {auth.isAdmin && (
               <Button
                 type="primary"
                 className="btn-primary-gradient"
                 icon={<SettingOutlined />}
                 onClick={() => router.push("/admin")}
-                style={{ height: 38 }}
               >
                 Admin Panel
               </Button>
             )}
-            {auth.isAuthenticated && (
-              <Button icon={<LogoutOutlined />} onClick={handleLogout} style={{ height: 38 }}>
-                Keluar
-              </Button>
-            )}
+            <Button icon={<LogoutOutlined />} onClick={handleLogout}>
+              Keluar
+            </Button>
           </Space>
         </div>
       </Header>
 
-      <Content
-        style={{
-          width: "100%",
-          maxWidth: 920,
-          marginInline: "auto",
-          paddingBlock: 28,
-          paddingInline: 20,
-          display: "flex",
-          flexDirection: "column",
-          gap: 20,
-        }}
-      >
+      <Content className="profile-shell">
         {auth.loading ? (
           <Card style={{ borderRadius: 16, textAlign: "center", paddingBlock: 56 }}>
             <Spin size="large" />
             <div style={{ marginTop: 12 }}>
-              <Text type="secondary">Memuat status akun...</Text>
+              <Text type="secondary">Memuat profil...</Text>
             </div>
           </Card>
-        ) : !auth.isAuthenticated ? (
-          <div className="auth-split-shell">
-            {/* Left: Brand & Role Clarity */}
-            <div
-              style={{
-                background: "#f8fafc",
-                borderRight: "1px solid #e2e8f0",
-                padding: "28px 24px",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-                gap: 24,
-              }}
-            >
-              <div>
-                <Space size={10} style={{ marginBottom: 16 }}>
-                  <div
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 9,
-                      background: "#1b3f68",
-                      color: "#ffffff",
-                      display: "grid",
-                      placeItems: "center",
-                    }}
-                  >
-                    <TrophyOutlined style={{ fontSize: 16 }} />
-                  </div>
-                  <Text strong style={{ fontSize: 16, color: "#0f2942", letterSpacing: "-0.02em" }}>
-                    SIAPCPNS
-                  </Text>
-                </Space>
-
-                <Title level={4} style={{ margin: "0 0 8px", color: "#0f172a" }}>
-                  Masuk ke Akun Anda
-                </Title>
-                <Text style={{ fontSize: 13.5, color: "#475569", lineHeight: 1.6 }}>
-                  Simpan progres tryout SKD, analisis kelemahan topik, dan target skor Anda secara terpisah per akun.
-                </Text>
-              </div>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                <div
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: 12,
-                    background: "#ffffff",
-                    border: "1px solid #e2e8f0",
-                  }}
-                >
-                  <Space size={8} style={{ marginBottom: 4 }}>
-                    <UserOutlined style={{ color: "#047857" }} />
-                    <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
-                      Akun Peserta
-                    </Text>
-                  </Space>
-                  <Text style={{ fontSize: 12.5, color: "#64748b", display: "block", lineHeight: 1.5 }}>
-                    Tryout CAT 110 soal, latihan subtes, pembahasan, bookmark, dan analitik skor.
-                  </Text>
-                </div>
-
-                <div
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: 12,
-                    background: "#ffffff",
-                    border: "1px solid #e2e8f0",
-                  }}
-                >
-                  <Space size={8} style={{ marginBottom: 4 }}>
-                    <SafetyCertificateOutlined style={{ color: "#1b3f68" }} />
-                    <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
-                      Akun Administrator
-                    </Text>
-                  </Space>
-                  <Text style={{ fontSize: 12.5, color: "#64748b", display: "block", lineHeight: 1.5 }}>
-                    Akses Admin Panel untuk kelola paket, bank soal (maks. 110 soal), dan kode voucher.
-                  </Text>
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Clean Auth Form */}
-            <div style={{ padding: "28px 28px" }}>
-              <Segmented
-                block
-                value={authTab}
-                onChange={(v) => setAuthTab(v as "login" | "register")}
-                options={[
-                  { label: "Masuk", value: "login" },
-                  { label: "Daftar Peserta", value: "register" },
-                ]}
-                style={{ marginBottom: 22 }}
-              />
-
-              {authTab === "login" ? (
-                <Form layout="vertical" onFinish={handleLogin}>
-                  <Form.Item
-                    name="email"
-                    label="Email"
-                    rules={[
-                      { required: true, message: "Email wajib diisi" },
-                      { type: "email", message: "Format email tidak valid" },
-                    ]}
-                  >
-                    <Input prefix={<MailOutlined style={{ color: "#94a3b8" }} />} placeholder="nama@email.com" />
-                  </Form.Item>
-                  <Form.Item
-                    name="password"
-                    label="Kata Sandi"
-                    rules={[{ required: true, message: "Kata sandi wajib diisi" }]}
-                  >
-                    <Input.Password
-                      prefix={<LockOutlined style={{ color: "#94a3b8" }} />}
-                      placeholder="Masukkan kata sandi"
-                    />
-                  </Form.Item>
-                  <Button
-                    type="primary"
-                    htmlType="submit"
-                    block
-                    className="btn-primary-gradient"
-                    loading={authSubmitting}
-                    style={{ height: 40, marginTop: 4 }}
-                  >
-                    Masuk ke Dashboard
-                  </Button>
-                </Form>
-              ) : (
-                <Form layout="vertical" onFinish={handleRegister}>
-                  <Form.Item
-                    name="fullName"
-                    label="Nama Lengkap"
-                    rules={[{ required: true, message: "Nama wajib diisi" }]}
-                  >
-                    <Input prefix={<UserOutlined style={{ color: "#94a3b8" }} />} placeholder="Nama lengkap Anda" />
-                  </Form.Item>
-                  <Form.Item
-                    name="email"
-                    label="Email"
-                    rules={[
-                      { required: true, message: "Email wajib diisi" },
-                      { type: "email", message: "Format email tidak valid" },
-                    ]}
-                  >
-                    <Input prefix={<MailOutlined style={{ color: "#94a3b8" }} />} placeholder="nama@email.com" />
-                  </Form.Item>
-                  <Form.Item
-                    name="password"
-                    label="Kata Sandi (min. 6 karakter)"
-                    rules={[
-                      { required: true, message: "Kata sandi wajib diisi" },
-                      { min: 6, message: "Minimal 6 karakter" },
-                    ]}
-                  >
-                    <Input.Password
-                      prefix={<LockOutlined style={{ color: "#94a3b8" }} />}
-                      placeholder="Minimal 6 karakter"
-                    />
-                  </Form.Item>
-                  <Button
-                    type="primary"
-                    htmlType="submit"
-                    block
-                    className="btn-primary-gradient"
-                    loading={authSubmitting}
-                    style={{ height: 40, marginTop: 4 }}
-                  >
-                    Daftar sebagai Peserta
-                  </Button>
-                </Form>
-              )}
-            </div>
-          </div>
-        ) : auth.isAdmin ? (
-          <>
-            {/* Clean Admin Identity Card */}
-            <Card style={{ borderRadius: 16, borderColor: "#e2e8f0" }} styles={{ body: { padding: 24 } }}>
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 16,
-                }}
-              >
-                <Space size={16}>
-                  <div
-                    style={{
-                      width: 56,
-                      height: 56,
-                      borderRadius: 14,
-                      background: "#eff6ff",
-                      border: "1px solid #bfdbfe",
-                      color: "#1b3f68",
-                      display: "grid",
-                      placeItems: "center",
-                      fontSize: 22,
-                    }}
-                  >
-                    <SafetyCertificateOutlined />
-                  </div>
-                  <div>
-                    <Space size={8} align="center" wrap>
-                      <Title level={4} style={{ margin: 0, color: "#0f172a" }}>
-                        {displayName}
-                      </Title>
-                      <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
-                        Administrator
-                      </Tag>
-                    </Space>
-                    <Text type="secondary" style={{ fontSize: 13.5, display: "block", marginTop: 2 }}>
-                      {auth.email}
-                    </Text>
-                  </div>
-                </Space>
-
-                <Button
-                  type="primary"
-                  className="btn-primary-gradient"
-                  icon={<SettingOutlined />}
-                  onClick={() => router.push("/admin")}
-                  style={{ height: 38 }}
-                >
-                  Buka Admin Panel
-                </Button>
-              </div>
-            </Card>
-
-            {/* Clean List Card matching Daftar Grup style */}
-            <Card
-              style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
-              styles={{
-                header: {
-                  padding: "14px 20px",
-                  background: "#f8fafc",
-                  borderBottom: "1px solid #e2e8f0",
-                },
-                body: { padding: 0 },
-              }}
-              title={
-                <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
-                  Hak Akses Administrator
-                </Text>
-              }
-            >
-              {[
-                {
-                  title: "Manajemen Paket Soal",
-                  desc: "Buat, ubah, aktif/nonaktifkan paket tryout serta atur status Gratis atau Berbayar.",
-                  badge: "CRUD Paket",
-                },
-                {
-                  title: "Standar 110 Soal per Paket",
-                  desc: "Generate batch soal, import PDF/JSON, dan salin bank soal dibatasi maksimal 110 soal per paket.",
-                  badge: "Maks. 110",
-                },
-                {
-                  title: "Voucher & Keamanan RLS",
-                  desc: "Penulisan ke tabel paket, soal, dan kode voucher dilindungi kebijakan RLS khusus role admin.",
-                  badge: "Terproteksi",
-                },
-              ].map((item, idx) => (
-                <div
-                  key={item.title}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: 12,
-                    padding: "14px 20px",
-                    borderTop: idx === 0 ? "none" : "1px solid #f1f5f9",
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: "1 1 320px" }}>
-                    <Text strong style={{ fontSize: 14, color: "#0f172a", display: "block" }}>
-                      {item.title}
-                    </Text>
-                    <Text type="secondary" style={{ fontSize: 13 }}>
-                      {item.desc}
-                    </Text>
-                  </div>
-                  <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
-                    {item.badge}
-                  </Tag>
-                </div>
-              ))}
-            </Card>
-          </>
         ) : (
           <>
-            {/* Clean Participant Identity Card */}
-            <Card style={{ borderRadius: 16, borderColor: "#e2e8f0" }} styles={{ body: { padding: 24 } }}>
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 20,
-                }}
-              >
-                <Space size={16}>
-                  <div
-                    style={{
-                      width: 56,
-                      height: 56,
-                      borderRadius: 14,
-                      background: "#eff6ff",
-                      border: "1px solid #bfdbfe",
-                      color: "#1b3f68",
-                      display: "grid",
-                      placeItems: "center",
-                      fontSize: 18,
-                      fontWeight: 700,
-                    }}
-                  >
-                    {initials || <UserOutlined />}
-                  </div>
-                  <div>
-                    <Space size={8} align="center" wrap>
-                      <Title level={4} style={{ margin: 0, color: "#0f172a" }}>
-                        {displayName}
-                      </Title>
-                      <Tag color="green" style={{ margin: 0, fontWeight: 600 }}>
-                        Peserta
-                      </Tag>
-                    </Space>
-                    <Text type="secondary" style={{ fontSize: 13, display: "block", marginTop: 2 }}>
-                      {auth.email} · {profile.targetPosition} · {profile.targetAgency}
-                    </Text>
-                  </div>
-                </Space>
+            {/* Cover + Overlapping Squircle Avatar + Inline Stats + Underline Tabs */}
+            <div className="profile-hero-card">
+              <div className="profile-cover-banner" />
 
-                <div style={{ minWidth: 210 }}>
+              <div className="profile-hero-body">
+                <div className="profile-identity-row">
                   <div
                     style={{
                       display: "flex",
-                      justifyContent: "space-between",
-                      fontSize: 12.5,
-                      color: "#475569",
-                      marginBottom: 4,
+                      alignItems: "flex-end",
+                      gap: 16,
+                      flexWrap: "wrap",
+                      minWidth: 0,
                     }}
                   >
-                    <span>Target Skor SKD</span>
-                    <strong className="tabular-nums" style={{ color: "#1b3f68" }}>
-                      {stats.bestScore} / {profile.targetScore}
-                    </strong>
+                    <div className="profile-avatar-squircle">
+                      {auth.isAdmin ? <SafetyCertificateOutlined /> : initials || <UserOutlined />}
+                    </div>
+                    <div style={{ paddingBottom: 2, minWidth: 0 }}>
+                      <Space size={8} align="center" wrap>
+                        <Title
+                          level={3}
+                          style={{
+                            margin: 0,
+                            fontSize: 22,
+                            letterSpacing: "-0.02em",
+                            color: "var(--app-text)",
+                          }}
+                        >
+                          {displayName}
+                        </Title>
+                        <Tag
+                          color={auth.isAdmin ? "blue" : "green"}
+                          style={{ margin: 0, fontWeight: 600 }}
+                        >
+                          {auth.isAdmin ? "Administrator" : "Peserta"}
+                        </Tag>
+                      </Space>
+                      <Text
+                        style={{
+                          fontSize: 13.5,
+                          color: "var(--app-text-secondary)",
+                          display: "block",
+                          marginTop: 2,
+                        }}
+                      >
+                        {auth.isAdmin
+                          ? auth.email
+                          : `${profile.targetPosition} · ${profile.targetAgency}`}
+                      </Text>
+                    </div>
                   </div>
-                  <Progress
-                    percent={targetProgress}
-                    showInfo={false}
-                    size="small"
-                    strokeColor="#1b3f68"
-                    railColor="#e2e8f0"
-                  />
+
+                  {!auth.isAdmin && (
+                    <div className="profile-stats-inline">
+                      <div>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: "var(--app-text-secondary)",
+                            display: "block",
+                          }}
+                        >
+                          Skor Terbaik
+                        </Text>
+                        <Text
+                          strong
+                          className="tabular-nums"
+                          style={{ fontSize: 22, color: "var(--app-text)" }}
+                        >
+                          {stats.bestScore || "—"}
+                        </Text>
+                      </div>
+                      <div>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: "var(--app-text-secondary)",
+                            display: "block",
+                          }}
+                        >
+                          Sesi Selesai
+                        </Text>
+                        <Text
+                          strong
+                          className="tabular-nums"
+                          style={{ fontSize: 22, color: "var(--app-text)" }}
+                        >
+                          {stats.totalCompleted}
+                        </Text>
+                      </div>
+                      <div>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: "var(--app-text-secondary)",
+                            display: "block",
+                          }}
+                        >
+                          Lulus PG
+                        </Text>
+                        <Text
+                          strong
+                          className="tabular-nums"
+                          style={{ fontSize: 22, color: "#059669" }}
+                        >
+                          {stats.passCount}/{stats.fullTryoutCount}
+                        </Text>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-            </Card>
 
-            {/* Unified 4-cell Performance Strip */}
-            <Card
-              style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
-              styles={{ body: { padding: 0 } }}
-            >
-              <Row>
-                {[
-                  {
-                    label: "Total Sesi Selesai",
-                    value: String(stats.totalCompleted),
-                    color: "#0f172a",
-                  },
-                  {
-                    label: "Rata-rata SKD (550)",
-                    value: stats.avgScore ? String(stats.avgScore) : "-",
-                    color: "#0f172a",
-                  },
-                  {
-                    label: "Skor Tertinggi",
-                    value: stats.bestScore ? String(stats.bestScore) : "-",
-                    color: "#1b3f68",
-                  },
-                  {
-                    label: "Tryout Lulus PG",
-                    value: `${stats.passCount} / ${stats.fullTryoutCount}`,
-                    color: "#047857",
-                  },
-                ].map((stat, idx) => (
-                  <Col
-                    xs={12}
-                    md={6}
-                    key={stat.label}
+              {!auth.isAdmin && (
+                <div className="profile-tabs-bar" role="tablist" aria-label="Navigasi Profil">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={profileTab === "overview"}
+                    className={`profile-tab-btn${profileTab === "overview" ? " is-active" : ""}`}
+                    onClick={() => setProfileTab("overview")}
+                  >
+                    Ringkasan
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={profileTab === "settings"}
+                    className={`profile-tab-btn${profileTab === "settings" ? " is-active" : ""}`}
+                    onClick={() => setProfileTab("settings")}
+                  >
+                    Pengaturan Target &amp; Data
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {auth.isAdmin ? (
+              <div className="profile-two-col">
+                <aside className="profile-panel">
+                  <div className="profile-detail-group">
+                    <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
+                      Identitas Akun
+                    </Text>
+                    <div className="profile-detail-row">
+                      <MailOutlined style={{ color: "var(--app-text-secondary)", marginTop: 3 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block" }}>
+                          Email
+                        </Text>
+                        <Text style={{ color: "var(--app-text)", wordBreak: "break-word" }}>
+                          {auth.email ?? "—"}
+                        </Text>
+                      </div>
+                    </div>
+                    <div className="profile-detail-row">
+                      <SafetyCertificateOutlined
+                        style={{ color: "var(--app-text-secondary)", marginTop: 3 }}
+                      />
+                      <div>
+                        <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block" }}>
+                          Peran Sistem
+                        </Text>
+                        <Text style={{ color: "var(--app-text)" }}>Administrator</Text>
+                      </div>
+                    </div>
+                  </div>
+                </aside>
+
+                <section className="profile-panel">
+                  <div
                     style={{
-                      padding: "16px 20px",
-                      borderRight: idx < 3 ? "1px solid #f1f5f9" : "none",
-                      borderBottom: "1px solid #f1f5f9",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: 14,
                     }}
                   >
-                    <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
-                      {stat.label}
+                    <Text strong style={{ fontSize: 15, color: "var(--app-text)" }}>
+                      Hak Akses Administrator
                     </Text>
-                    <Title
-                      level={3}
-                      className="tabular-nums"
-                      style={{ margin: "4px 0 0", color: stat.color }}
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => router.push("/admin")}
+                      style={{ padding: 0 }}
                     >
-                      {stat.value}
-                    </Title>
-                  </Col>
-                ))}
-              </Row>
-            </Card>
+                      Buka Panel →
+                    </Button>
+                  </div>
+                  <div className="profile-table-wrap">
+                    <table className="profile-table">
+                      <thead>
+                        <tr>
+                          <th>Modul</th>
+                          <th>Deskripsi</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[
+                          {
+                            title: "Paket Tryout",
+                            desc: "Kelola paket gratis/berbayar dan status aktif",
+                            badge: "CRUD Aktif",
+                          },
+                          {
+                            title: "Bank Soal & PDF",
+                            desc: "Import PDF/JSON hingga 110 soal per paket",
+                            badge: "Terproteksi",
+                          },
+                          {
+                            title: "Voucher & RLS",
+                            desc: "Akses tulis tabel dilindungi kebijakan RLS admin",
+                            badge: "Aktif",
+                          },
+                        ].map((row) => (
+                          <tr key={row.title}>
+                            <td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{row.title}</td>
+                            <td style={{ color: "var(--app-text-secondary)" }}>{row.desc}</td>
+                            <td>
+                              <Tag color="blue" style={{ margin: 0 }}>
+                                {row.badge}
+                              </Tag>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            ) : profileTab === "overview" ? (
+              <div className="profile-two-col">
+                {/* Left Sidebar Column (Reference 1: About & Target details) */}
+                <aside className="profile-panel">
+                  <div className="profile-detail-group">
+                    <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
+                      Tentang Peserta
+                    </Text>
+                    <div className="profile-detail-row">
+                      <UserOutlined style={{ color: "var(--app-text-secondary)", marginTop: 3 }} />
+                      <div>
+                        <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block" }}>
+                          Nama Lengkap
+                        </Text>
+                        <Text style={{ color: "var(--app-text)" }}>{displayName}</Text>
+                      </div>
+                    </div>
+                    <div className="profile-detail-row">
+                      <MailOutlined style={{ color: "var(--app-text-secondary)", marginTop: 3 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block" }}>
+                          Email
+                        </Text>
+                        <Text style={{ color: "var(--app-text)", wordBreak: "break-word" }}>
+                          {auth.email ?? "—"}
+                        </Text>
+                      </div>
+                    </div>
+                  </div>
 
-            <ParticipantProfileForm
-              profile={profile}
-              onResetSessions={() => {
-                clearAllSessions();
-                message.success("Seluruh riwayat ujian telah dihapus");
-              }}
-            />
+                  <div className="profile-detail-group">
+                    <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
+                      Target CPNS
+                    </Text>
+                    <div className="profile-detail-row">
+                      <TrophyOutlined style={{ color: "var(--app-text-secondary)", marginTop: 3 }} />
+                      <div style={{ flex: 1 }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            fontSize: 12,
+                            color: "var(--app-text-secondary)",
+                            marginBottom: 4,
+                          }}
+                        >
+                          <span>Target Skor SKD</span>
+                          <strong className="tabular-nums" style={{ color: "var(--app-text)" }}>
+                            {stats.bestScore} / {profile.targetScore}
+                          </strong>
+                        </div>
+                        <Progress
+                          percent={targetProgress}
+                          showInfo={false}
+                          size="small"
+                          strokeColor="#2563eb"
+                        />
+                      </div>
+                    </div>
+                    <div className="profile-detail-row">
+                      <SettingOutlined style={{ color: "var(--app-text-secondary)", marginTop: 3 }} />
+                      <div>
+                        <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block" }}>
+                          Formasi Tujuan
+                        </Text>
+                        <Text style={{ color: "var(--app-text)" }}>{profile.targetPosition}</Text>
+                      </div>
+                    </div>
+                    <div className="profile-detail-row">
+                      <SafetyCertificateOutlined
+                        style={{ color: "var(--app-text-secondary)", marginTop: 3 }}
+                      />
+                      <div>
+                        <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block" }}>
+                          Instansi Tujuan
+                        </Text>
+                        <Text style={{ color: "var(--app-text)" }}>{profile.targetAgency}</Text>
+                      </div>
+                    </div>
+                  </div>
+                </aside>
+
+                {/* Right Main Column (Reference 1: Clean Data Table) */}
+                <section className="profile-panel">
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: 14,
+                    }}
+                  >
+                    <Text strong style={{ fontSize: 15, color: "var(--app-text)" }}>
+                      Riwayat Latihan Terakhir
+                    </Text>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => router.push("/")}
+                      style={{ padding: 0 }}
+                    >
+                      Lihat Dashboard →
+                    </Button>
+                  </div>
+
+                  {stats.recentRows.length === 0 ? (
+                    <div style={{ padding: "24px 0", textAlign: "center" }}>
+                      <Text style={{ color: "var(--app-text-secondary)", display: "block", marginBottom: 12 }}>
+                        Belum ada sesi ujian yang selesai.
+                      </Text>
+                      <Button
+                        type="primary"
+                        className="btn-primary-gradient"
+                        onClick={() => router.push("/")}
+                      >
+                        Mulai Latihan Sekarang
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="profile-table-wrap">
+                      <table className="profile-table">
+                        <thead>
+                          <tr>
+                            <th>Sesi / Paket</th>
+                            <th>Mode</th>
+                            <th>Skor</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {stats.recentRows.map((row) => (
+                            <tr key={row.id}>
+                              <td style={{ fontWeight: 500 }}>
+                                <Link
+                                  href={`/result/${row.id}`}
+                                  style={{ color: "var(--app-text)", textDecoration: "none" }}
+                                >
+                                  {row.title}
+                                </Link>
+                              </td>
+                              <td style={{ color: "var(--app-text-secondary)", whiteSpace: "nowrap" }}>
+                                {row.mode}
+                              </td>
+                              <td className="tabular-nums" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
+                                {row.score}
+                              </td>
+                              <td>
+                                {row.passed === null ? (
+                                  <Tag style={{ margin: 0 }}>Selesai</Tag>
+                                ) : row.passed ? (
+                                  <Tag color="green" style={{ margin: 0 }}>
+                                    Lulus PG
+                                  </Tag>
+                                ) : (
+                                  <Tag color="orange" style={{ margin: 0 }}>
+                                    Belum PG
+                                  </Tag>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
+            ) : (
+              <div style={{ marginTop: 20 }}>
+                <ParticipantProfileForm
+                  profile={profile}
+                  onResetSessions={() => {
+                    clearAllSessions();
+                    message.success("Seluruh riwayat ujian telah dihapus");
+                  }}
+                />
+              </div>
+            )}
           </>
         )}
       </Content>

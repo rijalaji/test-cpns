@@ -138,6 +138,23 @@ export async function signInWithEmail(
   return { ok: true };
 }
 
+export async function signInWithGoogle(): Promise<{ ok: boolean; error?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb) {
+    return { ok: false, error: "Konfigurasi Supabase belum tersedia." };
+  }
+  const redirectTo =
+    typeof window !== "undefined" ? `${window.location.origin}/` : undefined;
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: "google",
+    options: redirectTo ? { redirectTo } : undefined,
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
 export async function signUpWithEmail(params: {
   email: string;
   password: string;
@@ -164,6 +181,47 @@ export async function signUpWithEmail(params: {
     return { ok: true, needsConfirmation: false };
   }
   return { ok: true, needsConfirmation: true };
+}
+
+export async function getAuthAccessToken(): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+export async function sendPasswordResetEmail(
+  email: string
+): Promise<{ ok: boolean; error?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb) {
+    return { ok: false, error: "Konfigurasi Supabase belum tersedia." };
+  }
+  const redirectTo =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/profile?mode=reset`
+      : undefined;
+  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo,
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+export async function updateUserPassword(
+  newPassword: string
+): Promise<{ ok: boolean; error?: string }> {
+  const sb = getSupabaseClient();
+  if (!sb) {
+    return { ok: false, error: "Konfigurasi Supabase belum tersedia." };
+  }
+  const { error } = await sb.auth.updateUser({ password: newPassword });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
 }
 
 export async function signOutUser(): Promise<{ ok: boolean; error?: string }> {

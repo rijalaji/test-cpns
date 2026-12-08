@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
+import { requireAdminRequest } from "@/lib/server-auth";
+
+const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export async function POST(request: NextRequest) {
+  const guard = await requireAdminRequest(request);
+  if (!guard.ok) return guard.response;
+
   try {
     const contentType = request.headers.get("content-type") ?? "";
     let bytes: Uint8Array | null = null;
@@ -15,6 +21,18 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           { error: "File PDF tidak ditemukan pada permintaan." },
           { status: 400 }
+        );
+      }
+      if (!file.name.toLowerCase().endsWith(".pdf")) {
+        return NextResponse.json(
+          { error: "Hanya file berformat .pdf yang diperbolehkan." },
+          { status: 400 }
+        );
+      }
+      if (file.size > MAX_PDF_BYTES) {
+        return NextResponse.json(
+          { error: "Ukuran file PDF maksimal 10 MB." },
+          { status: 413 }
         );
       }
       sourceName = file.name;

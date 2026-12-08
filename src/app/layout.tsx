@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
-import { App, ConfigProvider } from "antd";
-import idID from "antd/locale/id_ID";
-import { SupabaseSyncBootstrap } from "@/components/SupabaseSyncBootstrap";
+import { ThemeProviderShell } from "@/components/ThemeProviderShell";
 import "./globals.css";
 
 const jakartaSans = Plus_Jakarta_Sans({
@@ -13,9 +11,20 @@ const jakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "SiapCPNS — Simulasi CAT SKD (TWK, TIU, TKP)",
+  title: {
+    default: "UjiASN — Simulasi CAT SKD (TWK, TIU, TKP)",
+    template: "%s | UjiASN",
+  },
   description:
     "Aplikasi web simulasi CAT BKN & latihan soal SKD CPNS: TWK, TIU (termasuk Figural), dan TKP dengan pembahasan lengkap.",
+  keywords: ["CPNS", "SKD", "CAT BKN", "Tryout CPNS", "TWK", "TIU", "TKP"],
+  openGraph: {
+    title: "UjiASN — Simulasi CAT SKD (TWK, TIU, TKP)",
+    description:
+      "Simulasi CAT BKN 110 soal, latihan subtes, drilling topik, dan analitik passing grade SKD CPNS.",
+    type: "website",
+    locale: "id_ID",
+  },
 };
 
 export default function RootLayout({
@@ -24,66 +33,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={jakartaSans.className}>
+    <html lang="id" className={jakartaSans.className} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('cpns_theme_mode_v1');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme:dark)').matches)){document.documentElement.dataset.theme='dark';document.documentElement.style.colorScheme='dark';}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body>
         <AntdRegistry>
-          <ConfigProvider
-            locale={idID}
-            theme={{
-              token: {
-                colorPrimary: "#1b3f68",
-                colorInfo: "#2563eb",
-                colorSuccess: "#16a34a",
-                colorWarning: "#d97706",
-                colorError: "#dc2626",
-                colorTextBase: "#0f172a",
-                colorTextSecondary: "#475569",
-                colorBgLayout: "#f1f5f9",
-                colorBgContainer: "#ffffff",
-                colorBorderSecondary: "#dbe2ea",
-                borderRadius: 10,
-                controlHeight: 38,
-                controlHeightSM: 32,
-                controlHeightLG: 44,
-                fontFamily: `${jakartaSans.style.fontFamily}, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`,
-              },
-              components: {
-                Card: {
-                  borderRadiusLG: 14,
-                },
-                Button: {
-                  borderRadius: 10,
-                  controlHeight: 38,
-                  controlHeightSM: 32,
-                  controlHeightLG: 44,
-                },
-                Input: {
-                  borderRadius: 10,
-                  controlHeight: 38,
-                  controlHeightSM: 32,
-                },
-                InputNumber: {
-                  borderRadius: 10,
-                  controlHeight: 38,
-                  controlHeightSM: 32,
-                },
-                Select: {
-                  borderRadius: 10,
-                  controlHeight: 38,
-                  controlHeightSM: 32,
-                },
-                Segmented: {
-                  trackBg: "#f1f5f9",
-                  itemSelectedBg: "#ffffff",
-                },
-              },
-            }}
+          <ThemeProviderShell
+            fontFamily={`${jakartaSans.style.fontFamily}, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`}
           >
-            <App>
-              <SupabaseSyncBootstrap />
-              {children}
-            </App>
-          </ConfigProvider>
+            {children}
+          </ThemeProviderShell>
         </AntdRegistry>
       </body>
     </html>

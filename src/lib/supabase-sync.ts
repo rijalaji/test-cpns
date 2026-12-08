@@ -11,6 +11,10 @@ import {
 } from "@/lib/package-store";
 import { hydrateProfileFromRemote } from "@/lib/profile-store";
 import { hydrateSessionsFromRemote } from "@/lib/storage";
+import {
+  DbTopicVideoRow,
+  hydrateTopicVideosFromRemote,
+} from "@/lib/topic-video-store";
 import { getDeviceId, getSupabaseClient } from "@/lib/supabase";
 import { initAuthListener } from "@/lib/auth-store";
 import { ExamSession } from "@/types/exam";
@@ -67,7 +71,7 @@ export function hydrateAllFromSupabase(force = false): Promise<void> {
     if (!sb) return;
     const deviceId = getDeviceId();
 
-    const [pkgRes, qRes, voucherRes, sessionRes, bookmarkRes, profileRes] =
+    const [pkgRes, qRes, voucherRes, sessionRes, bookmarkRes, profileRes, videoRes] =
       await Promise.all([
         sb
           .from("packages")
@@ -103,6 +107,10 @@ export function hydrateAllFromSupabase(force = false): Promise<void> {
           )
           .eq("device_id", deviceId)
           .maybeSingle(),
+        sb
+          .from("topic_videos")
+          .select("id, subtest, topic, channel_name, video_title, youtube_id, start_seconds")
+          .order("subtest", { ascending: true }),
       ]);
 
     let dbPackages = (pkgRes.data ?? []) as DbPackageRow[];
@@ -116,6 +124,10 @@ export function hydrateAllFromSupabase(force = false): Promise<void> {
 
     if (dbPackages.length > 0) {
       hydratePackagesFromRemote(dbPackages, dbQuestions);
+    }
+
+    if (videoRes.data && videoRes.data.length > 0) {
+      hydrateTopicVideosFromRemote(videoRes.data as DbTopicVideoRow[]);
     }
 
     const vouchers: VoucherCode[] = (voucherRes.data ?? []).map((v) => ({
