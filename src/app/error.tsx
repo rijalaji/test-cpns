@@ -31,7 +31,7 @@ export default function GlobalError({
           textAlign: "center",
         }}
       >
-        <h1 style={{ margin: "0 0 8px", fontSize: 20, letterSpacing: "-0.02em" }}>
+        <h1 className="app-serif-heading" style={{ margin: "0 0 8px", fontSize: 24, letterSpacing: "-0.025em" }}>
           Terjadi Kendala
         </h1>
         <p
@@ -48,13 +48,12 @@ export default function GlobalError({
           <button
             type="button"
             onClick={reset}
+            className="btn-primary-gradient"
             style={{
               height: 40,
-              paddingInline: 18,
-              borderRadius: 8,
+              paddingInline: 20,
+              borderRadius: 999,
               border: "none",
-              background: "#1b3f68",
-              color: "#ffffff",
               fontSize: 14,
               fontWeight: 600,
               cursor: "pointer",
@@ -69,8 +68,8 @@ export default function GlobalError({
               alignItems: "center",
               justifyContent: "center",
               height: 40,
-              paddingInline: 18,
-              borderRadius: 8,
+              paddingInline: 20,
+              borderRadius: 999,
               border: "1px solid var(--app-border)",
               background: "var(--app-subtle)",
               color: "var(--app-text)",

@@ -28,6 +28,7 @@ const DEFAULT_AUTH_STATE: AuthState = {
 
 let currentState: AuthState = DEFAULT_AUTH_STATE;
 let initialized = false;
+let initialHydrationDone = false;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -70,9 +71,11 @@ function setAuthStateFromUser(user: User | null) {
   currentState = next;
   setActiveAuthUserId(next.userId);
   notify();
-  if (prevUid !== next.userId && typeof window !== "undefined") {
+  const shouldHydrate = !initialHydrationDone || prevUid !== next.userId;
+  if (shouldHydrate && typeof window !== "undefined") {
+    initialHydrationDone = true;
     void import("@/lib/supabase-sync").then(({ hydrateAllFromSupabase }) =>
-      hydrateAllFromSupabase(true)
+      hydrateAllFromSupabase(true, { isAdmin: next.isAdmin })
     );
   }
 }

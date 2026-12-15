@@ -38,7 +38,7 @@ export default function PrivacyPage() {
           >
             ← Kembali ke Beranda
           </Link>
-          <h1 style={{ fontSize: 24, margin: "12px 0 4px", letterSpacing: "-0.02em" }}>
+          <h1 className="app-serif-heading" style={{ fontSize: 28, margin: "12px 0 4px", letterSpacing: "-0.025em" }}>
             Kebijakan Privasi
           </h1>
           <p style={{ margin: 0, fontSize: 13, color: "var(--app-text-secondary)" }}>

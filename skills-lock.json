@@ -14,6 +14,20 @@
       "source": "jakubkrehel/skills",
       "sourceType": "github"
     },
+    "blast-radius": {
+      "commit": "0a7e681e52d45436846fd182ca728e7d5b5f7435",
+      "computedHash": "f9ec7353939c4449f2edb1cd195049f477b9ba6c0a869de75c7b440e27295f01",
+      "skillPath": "harness/pstack/claude-code/skills/blast-radius/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "code-review": {
+      "commit": "665a2d04a818b88e57e5f535f958794134857c25",
+      "computedHash": "1bcd7a01fbe7aac807def8ae9248b2c30ee8ccf0c4b66971de1b2f44eb8fcd9f",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "flow-checker": {
       "commit": "8f14fb5f5ee96a00f5b92c69699008b73fe478f5",
       "computedHash": "6eebeb85e0df3376ff104dff6d8ccc9b75e03110b4f2e9752c48158398a00bfd",
@@ -28,11 +42,25 @@
       "source": "uxuiprinciples/agent-skills",
       "sourceType": "github"
     },
+    "no-comments": {
+      "commit": "0a7e681e52d45436846fd182ca728e7d5b5f7435",
+      "computedHash": "f3479cfe3a44633cf6973aa33810bd52c72ce0aada00bff9aaaef512c67245c0",
+      "skillPath": "harness/pstack/claude-code/skills/no-comments/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
     "ryux": {
       "commit": "87eb56a3b9ff7031d62ec61bf701b1ef8a7c202a",
       "computedHash": "48b4cbf23d02ecee2a9a85fc9e1816e9ac36137117d1d37885d69d47edd580cc",
       "skillPath": "skills/ryux/SKILL.md",
       "source": "ryuxdsgn/design-intelligence",
+      "sourceType": "github"
+    },
+    "security-review": {
+      "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+      "computedHash": "4af8c6b37142b46cbbca40d5f5e6c505699b8785486a7306faf1b79dcce7ff47",
+      "skillPath": "skills/security-review/SKILL.md",
+      "source": "getsentry/skills",
       "sourceType": "github"
     },
     "uxui-evaluator": {

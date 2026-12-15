@@ -6,6 +6,7 @@ import {
   getDeviceId,
   getScopedStorageKey,
   getSupabaseClient,
+  isAuthenticatedSync,
   onOwnerChange,
   runSupabaseWrite,
 } from "@/lib/supabase";
@@ -117,7 +118,7 @@ export function saveUserProfile(next: UserProfile): void {
   notify();
 
   const sb = getSupabaseClient();
-  if (sb) {
+  if (sb && isAuthenticatedSync()) {
     const activeUid = getActiveAuthUserId();
     void runSupabaseWrite(
       "profile:upsert",

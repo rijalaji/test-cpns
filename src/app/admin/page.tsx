@@ -476,7 +476,7 @@ export default function AdminPage() {
 
   if (auth.loading) {
     return (
-      <Layout style={{ minHeight: "100dvh", background: "#f8fafc", display: "grid", placeItems: "center" }}>
+      <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)", display: "grid", placeItems: "center" }}>
         <Space orientation="vertical" align="center" size={12}>
           <Spin size="large" />
           <Text type="secondary">Memverifikasi hak akses administrator...</Text>
@@ -487,11 +487,11 @@ export default function AdminPage() {
 
   if (!auth.isAuthenticated || !auth.isAdmin) {
     return (
-      <Layout style={{ minHeight: "100dvh", background: "#f8fafc" }}>
+      <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)" }}>
         <Header
           style={{
-            background: "#ffffff",
-            borderBottom: "1px solid #e2e8f0",
+            background: "var(--app-surface)",
+            borderBottom: "1px solid var(--app-border)",
             paddingInline: 20,
             height: 60,
             display: "flex",
@@ -513,28 +513,36 @@ export default function AdminPage() {
             paddingInline: 20,
           }}
         >
-          <Card style={{ borderRadius: 16, borderColor: "#e2e8f0" }}>
+          <Card style={{ borderRadius: 16, borderColor: "var(--app-border)" }}>
             <Result
-              icon={<SafetyCertificateOutlined style={{ color: "#28527a" }} />}
-              title="Akses Terbatas — Khusus Administrator"
+              icon={<SafetyCertificateOutlined style={{ color: "var(--app-accent)" }} />}
+              title="Akses Terbatas: Khusus Administrator"
               subTitle={
                 auth.isAuthenticated
                   ? `Akun ${auth.email} terdaftar sebagai Peserta (End User) dan tidak memiliki hak akses Admin Panel.`
                   : "Silakan masuk menggunakan akun Administrator untuk mengelola paket soal, bank soal, dan voucher."
               }
-              extra={[
-                <Button
-                  key="profile"
-                  type="primary"
-                  onClick={() => router.push("/profile")}
-                  style={{ background: "#28527a", borderColor: "#28527a" }}
+              extra={
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "center",
+                    gap: 10,
+                  }}
                 >
-                  {auth.isAuthenticated ? "Lihat Profil Akun" : "Masuk sebagai Admin"}
-                </Button>,
-                <Button key="home" onClick={() => router.push("/")}>
-                  Kembali ke Beranda
-                </Button>,
-              ]}
+                  <Button
+                    type="primary"
+                    className="btn-primary-gradient"
+                    onClick={() => router.push("/profile")}
+                  >
+                    {auth.isAuthenticated ? "Lihat Profil Akun" : "Masuk sebagai Admin"}
+                  </Button>
+                  <Button onClick={() => router.push("/")}>
+                    Kembali ke Beranda
+                  </Button>
+                </div>
+              }
             />
           </Card>
         </Content>
@@ -543,11 +551,11 @@ export default function AdminPage() {
   }
 
   return (
-    <Layout style={{ minHeight: "100dvh", background: "#f8fafc" }}>
+    <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)" }}>
       <Header
         style={{
-          background: "#ffffff",
-          borderBottom: "1px solid #e2e8f0",
+          background: "var(--app-surface)",
+          borderBottom: "1px solid var(--app-border)",
           paddingInline: 20,
           height: 60,
           display: "flex",
@@ -577,9 +585,9 @@ export default function AdminPage() {
               Beranda
             </Button>
             <Space size={8}>
-              <SettingOutlined style={{ color: "#28527a", fontSize: 18 }} />
+              <SettingOutlined style={{ color: "var(--app-accent)", fontSize: 18 }} />
               <Title level={5} style={{ margin: 0 }}>
-                Admin Panel — Kelola Paket & Soal
+                Admin Panel: Kelola Paket & Soal
               </Title>
             </Space>
           </Space>
@@ -632,9 +640,9 @@ export default function AdminPage() {
                     </Text>
                     <Button
                       type="primary"
+                      className="btn-primary-gradient"
                       icon={<PlusOutlined />}
                       onClick={openCreatePkgModal}
-                      style={{ background: "#28527a", borderColor: "#28527a" }}
                     >
                       Tambah Paket Baru
                     </Button>
@@ -642,9 +650,9 @@ export default function AdminPage() {
 
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 14,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 16,
                       overflow: "hidden",
                     }}
                   >
@@ -790,9 +798,9 @@ export default function AdminPage() {
                   >
                     <div
                       style={{
-                        background: "#eff6ff",
-                        border: "1px solid #bfdbfe",
-                        borderRadius: 12,
+                        background: "var(--app-info-bg)",
+                        border: "1px solid var(--app-info-border)",
+                        borderRadius: 14,
                         padding: 16,
                         display: "flex",
                         flexDirection: "column",
@@ -802,11 +810,11 @@ export default function AdminPage() {
                     >
                       <div>
                         <Space size={8} style={{ marginBottom: 6 }}>
-                          <FilePdfOutlined style={{ color: "#1d4ed8", fontSize: 16 }} />
-                          <Text strong style={{ color: "#0f172a" }}>
+                          <FilePdfOutlined style={{ color: "var(--app-accent)", fontSize: 16 }} />
+                          <Text strong style={{ color: "var(--app-text)" }}>
                             1. Import dari PDF / Teks
                           </Text>
-                          <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                          <Tag color="orange" style={{ marginInlineEnd: 0 }}>
                             100+ Soal
                           </Tag>
                         </Space>
@@ -820,9 +828,9 @@ export default function AdminPage() {
                       </div>
                       <Button
                         type="primary"
+                        className="btn-primary-gradient"
                         icon={<FilePdfOutlined />}
                         onClick={() => setImportModalOpen(true)}
-                        style={{ background: "#1b3f68", borderColor: "#1b3f68" }}
                       >
                         Import dari PDF / Teks
                       </Button>
@@ -830,9 +838,9 @@ export default function AdminPage() {
 
                     <div
                       style={{
-                        background: "#ffffff",
-                        border: "1px solid #e2e8f0",
-                        borderRadius: 12,
+                        background: "var(--app-surface)",
+                        border: "1px solid var(--app-border)",
+                        borderRadius: 14,
                         padding: 16,
                         display: "flex",
                         flexDirection: "column",
@@ -842,11 +850,11 @@ export default function AdminPage() {
                     >
                       <div>
                         <Space size={8} style={{ marginBottom: 6 }}>
-                          <ThunderboltOutlined style={{ color: "#0f766e", fontSize: 16 }} />
-                          <Text strong style={{ color: "#0f172a" }}>
+                          <ThunderboltOutlined style={{ color: "#2f5e41", fontSize: 16 }} />
+                          <Text strong style={{ color: "var(--app-text)" }}>
                             2. Generate Otomatis
                           </Text>
-                          <Tag color="cyan" style={{ marginInlineEnd: 0 }}>
+                          <Tag color="green" style={{ marginInlineEnd: 0 }}>
                             Format PDF
                           </Tag>
                         </Space>
@@ -876,9 +884,9 @@ export default function AdminPage() {
 
                     <div
                       style={{
-                        background: "#ffffff",
-                        border: "1px solid #e2e8f0",
-                        borderRadius: 12,
+                        background: "var(--app-surface)",
+                        border: "1px solid var(--app-border)",
+                        borderRadius: 14,
                         padding: 16,
                         display: "flex",
                         flexDirection: "column",
@@ -888,8 +896,8 @@ export default function AdminPage() {
                     >
                       <div>
                         <Space size={8} style={{ marginBottom: 6 }}>
-                          <PlusOutlined style={{ color: "#475569", fontSize: 16 }} />
-                          <Text strong style={{ color: "#0f172a" }}>
+                          <PlusOutlined style={{ color: "var(--app-text-secondary)", fontSize: 16 }} />
+                          <Text strong style={{ color: "var(--app-text)" }}>
                             3. Salin Bank / Input Manual
                           </Text>
                         </Space>
@@ -980,9 +988,9 @@ export default function AdminPage() {
 
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 14,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 16,
                       overflow: "hidden",
                     }}
                   >
@@ -1069,9 +1077,9 @@ export default function AdminPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 14,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 16,
                       padding: 16,
                       display: "flex",
                       flexWrap: "wrap",
@@ -1106,8 +1114,8 @@ export default function AdminPage() {
                     />
                     <Button
                       type="primary"
+                      className="btn-primary-gradient"
                       icon={<PlusOutlined />}
-                      style={{ background: "#28527a", borderColor: "#28527a" }}
                       onClick={() => {
                         if (!voucherCodeInput.trim()) {
                           message.warning("Kode voucher wajib diisi");
@@ -1130,9 +1138,9 @@ export default function AdminPage() {
 
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 14,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 16,
                       overflow: "hidden",
                     }}
                   >
@@ -1204,9 +1212,9 @@ export default function AdminPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 14,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 16,
                       padding: 20,
                     }}
                   >
@@ -1252,8 +1260,8 @@ export default function AdminPage() {
                       />
                       <Button
                         type="primary"
+                        className="btn-primary-gradient"
                         icon={<PlusOutlined />}
-                        style={{ background: "#1b3f68", borderColor: "#1b3f68" }}
                         onClick={async () => {
                           const ytId = extractYoutubeId(videoUrl);
                           if (!videoTopic.trim() || !videoTitle.trim() || !ytId) {
@@ -1283,9 +1291,9 @@ export default function AdminPage() {
 
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 14,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 16,
                       overflow: "hidden",
                     }}
                   >
@@ -1591,7 +1599,7 @@ export default function AdminPage() {
       <Modal
         title={
           <Space size={8}>
-            <FilePdfOutlined style={{ color: "#1b3f68" }} />
+            <FilePdfOutlined style={{ color: "var(--app-accent)" }} />
             <span>Import Banyak Soal dari PDF / Teks ke {activePackage?.name ?? ""}</span>
           </Space>
         }
@@ -1601,7 +1609,6 @@ export default function AdminPage() {
         okText={`Tambahkan ${parsedImport?.questions.length ?? 0} Soal`}
         okButtonProps={{
           disabled: !parsedImport || parsedImport.questions.length === 0 || pdfLoading,
-          style: { background: "#1b3f68", borderColor: "#1b3f68" },
         }}
         cancelText="Batal"
         width={880}
@@ -1609,12 +1616,12 @@ export default function AdminPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div
             style={{
-              background: "#eff6ff",
-              border: "1px solid #bfdbfe",
+              background: "var(--app-info-bg)",
+              border: "1px solid var(--app-info-border)",
               borderRadius: 10,
               padding: "10px 14px",
               fontSize: 13,
-              color: "#1e3a8a",
+              color: "var(--app-text)",
             }}
           >
             Mendukung format PDF latihan CPNS (nomor <Text code>1.</Text> /{" "}
@@ -1629,8 +1636,8 @@ export default function AdminPage() {
               gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
               gap: 10,
               alignItems: "end",
-              background: "#f8fafc",
-              border: "1px solid #e2e8f0",
+              background: "var(--app-subtle)",
+              border: "1px solid var(--app-border)",
               borderRadius: 10,
               padding: 12,
             }}
@@ -1703,7 +1710,7 @@ export default function AdminPage() {
                 <Space size={6}>
                   <FileTextOutlined style={{ color: "#64748b" }} />
                   <Text strong style={{ fontSize: 13 }}>
-                    Teks Sumber {importSourceLabel ? `— ${importSourceLabel}` : ""}
+                    Teks Sumber {importSourceLabel ? `· ${importSourceLabel}` : ""}
                   </Text>
                 </Space>
                 {rawImportText && (
@@ -1740,8 +1747,8 @@ export default function AdminPage() {
                   alignItems: "center",
                   flexWrap: "wrap",
                   gap: 8,
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  background: "var(--app-subtle)",
+                  border: "1px solid var(--app-border)",
                   borderRadius: 10,
                   padding: "10px 14px",
                 }}
@@ -1824,7 +1831,7 @@ export default function AdminPage() {
       <Modal
         title={
           <Space size={8}>
-            <ThunderboltOutlined style={{ color: "#1b3f68" }} />
+            <ThunderboltOutlined style={{ color: "var(--app-accent)" }} />
             <span>Generate Batch Soal Format PDF ke {activePackage?.name ?? ""}</span>
           </Space>
         }
@@ -1834,7 +1841,6 @@ export default function AdminPage() {
         okText={`Tambahkan ${generatedPreview.length} Soal ke Paket`}
         okButtonProps={{
           disabled: generatedPreview.length === 0,
-          style: { background: "#1b3f68", borderColor: "#1b3f68" },
         }}
         cancelText="Batal"
         width="min(1260px, 96vw)"
@@ -1861,8 +1867,8 @@ export default function AdminPage() {
             {/* 1. Main Presets */}
             <div
               style={{
-                background: "#f8fafc",
-                border: "1px solid #dbe2ea",
+                background: "var(--app-subtle)",
+                border: "1px solid var(--app-border)",
                 borderRadius: 12,
                 padding: 14,
                 display: "flex",
@@ -1870,7 +1876,7 @@ export default function AdminPage() {
                 gap: 8,
               }}
             >
-              <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
+              <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
                 1. Pilih Preset Komposisi
               </Text>
 
@@ -1911,9 +1917,9 @@ export default function AdminPage() {
                       textAlign: "left",
                       padding: "10px 12px",
                       borderRadius: 10,
-                      border: active ? "1px solid #1b3f68" : "1px solid #cbd5e1",
-                      boxShadow: active ? "inset 0 0 0 1px #1b3f68" : "none",
-                      background: active ? "#eaf1f8" : "#ffffff",
+                      border: active ? "1px solid var(--app-accent)" : "1px solid var(--app-border)",
+                      boxShadow: active ? "inset 0 0 0 1px var(--app-accent)" : "none",
+                      background: active ? "var(--app-info-bg)" : "var(--app-surface)",
                       cursor: "pointer",
                       transition: "all 0.15s ease",
                     }}
@@ -1923,12 +1929,12 @@ export default function AdminPage() {
                       style={{
                         display: "block",
                         fontSize: 13.5,
-                        color: active ? "#1b3f68" : "#0f172a",
+                        color: active ? "var(--app-accent)" : "var(--app-text)",
                       }}
                     >
                       {preset.title}
                     </Text>
-                    <Text style={{ fontSize: 12, color: "#64748b" }}>{preset.desc}</Text>
+                    <Text style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>{preset.desc}</Text>
                   </button>
                 );
               })}
@@ -1937,7 +1943,7 @@ export default function AdminPage() {
                 <Text
                   style={{
                     fontSize: 12,
-                    color: "#64748b",
+                    color: "var(--app-text-secondary)",
                     display: "block",
                     marginBottom: 6,
                   }}
@@ -1961,11 +1967,7 @@ export default function AdminPage() {
                         key={sub.label}
                         size="small"
                         type={active ? "primary" : "default"}
-                        style={
-                          active
-                            ? { background: "#1b3f68", borderColor: "#1b3f68", fontWeight: 600 }
-                            : undefined
-                        }
+                        style={active ? { fontWeight: 600 } : undefined}
                         onClick={() => {
                           setGenTwkCount(sub.twk);
                           setGenTiuCount(sub.tiu);
@@ -1984,8 +1986,8 @@ export default function AdminPage() {
             {/* 2. Custom Counts */}
             <div
               style={{
-                background: "#ffffff",
-                border: "1px solid #dbe2ea",
+                background: "var(--app-surface)",
+                border: "1px solid var(--app-border)",
                 borderRadius: 12,
                 padding: 14,
                 display: "flex",
@@ -1993,12 +1995,12 @@ export default function AdminPage() {
                 gap: 10,
               }}
             >
-              <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
+              <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
                 2. Atur Jumlah Kustom
               </Text>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
                 <div>
-                  <Text style={{ fontSize: 12, color: "#64748b", display: "block", marginBottom: 4 }}>
+                  <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block", marginBottom: 4 }}>
                     TWK
                   </Text>
                   <InputNumber
@@ -2010,7 +2012,7 @@ export default function AdminPage() {
                   />
                 </div>
                 <div>
-                  <Text style={{ fontSize: 12, color: "#64748b", display: "block", marginBottom: 4 }}>
+                  <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block", marginBottom: 4 }}>
                     TIU
                   </Text>
                   <InputNumber
@@ -2022,7 +2024,7 @@ export default function AdminPage() {
                   />
                 </div>
                 <div>
-                  <Text style={{ fontSize: 12, color: "#64748b", display: "block", marginBottom: 4 }}>
+                  <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", display: "block", marginBottom: 4 }}>
                     TKP
                   </Text>
                   <InputNumber
@@ -2046,8 +2048,8 @@ export default function AdminPage() {
             {/* 3. AI Prompt Helper */}
             <div
               style={{
-                background: "#f8fafc",
-                border: "1px solid #dbe2ea",
+                background: "var(--app-subtle)",
+                border: "1px solid var(--app-border)",
                 borderRadius: 12,
                 padding: 12,
                 display: "flex",
@@ -2055,7 +2057,7 @@ export default function AdminPage() {
                 gap: 8,
               }}
             >
-              <Text style={{ fontSize: 12, color: "#64748b", lineHeight: 1.45 }}>
+              <Text style={{ fontSize: 12, color: "var(--app-text-secondary)", lineHeight: 1.45 }}>
                 Ingin buat soal baru dengan ChatGPT/Gemini lalu di-import? Salin prompt standar PDF:
               </Text>
               <Button block icon={<CopyOutlined />} onClick={handleCopyAiPrompt}>
@@ -2081,14 +2083,14 @@ export default function AdminPage() {
                 alignItems: "center",
                 flexWrap: "wrap",
                 gap: 8,
-                background: "#f8fafc",
-                border: "1px solid #dbe2ea",
+                background: "var(--app-subtle)",
+                border: "1px solid var(--app-border)",
                 borderRadius: 10,
                 padding: "10px 14px",
               }}
             >
               <Space wrap size={8}>
-                <Text strong style={{ color: "#0f172a" }}>
+                <Text strong style={{ color: "var(--app-text)" }}>
                   Preview Daftar Soal ({generatedPreview.length})
                 </Text>
                 <Tag color={SUBTEST_COLORS.TWK} style={{ margin: 0 }}>
@@ -2101,17 +2103,17 @@ export default function AdminPage() {
                   TKP: {generatedCounts.TKP}
                 </Tag>
               </Space>
-              <Text style={{ fontSize: 12, color: "#64748b" }}>
+              <Text style={{ fontSize: 12, color: "var(--app-text-secondary)" }}>
                 Kunci jawaban &amp; pembahasan otomatis disertakan
               </Text>
             </div>
 
             <div
               style={{
-                border: "1px solid #dbe2ea",
+                border: "1px solid var(--app-border)",
                 borderRadius: 12,
                 overflow: "hidden",
-                background: "#ffffff",
+                background: "var(--app-surface)",
               }}
             >
               <Table
@@ -2130,7 +2132,7 @@ export default function AdminPage() {
                     title: "#",
                     width: 52,
                     render: (_, __, i) => (
-                      <Text className="tabular-nums" style={{ color: "#64748b", fontSize: 12 }}>
+                      <Text className="tabular-nums" style={{ color: "var(--app-text-secondary)", fontSize: 12 }}>
                         {i + 1}
                       </Text>
                     ),
@@ -2150,14 +2152,14 @@ export default function AdminPage() {
                     dataIndex: "topic",
                     width: 170,
                     render: (topic: string) => (
-                      <Text style={{ fontSize: 12.5, color: "#334155" }}>{topic}</Text>
+                      <Text style={{ fontSize: 12.5, color: "var(--app-text-secondary)" }}>{topic}</Text>
                     ),
                   },
                   {
                     title: "Pertanyaan",
                     dataIndex: "prompt",
                     render: (t: string) => (
-                      <Text ellipsis={{ tooltip: t }} style={{ fontSize: 13, color: "#0f172a" }}>
+                      <Text ellipsis={{ tooltip: t }} style={{ fontSize: 13, color: "var(--app-text)" }}>
                         {t}
                       </Text>
                     ),

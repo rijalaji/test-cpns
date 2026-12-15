@@ -20,6 +20,7 @@ import {
   Progress,
   Row,
   Col,
+  Spin,
 } from "antd";
 import {
   DashboardOutlined,
@@ -47,6 +48,7 @@ import {
 } from "@ant-design/icons";
 import { ProgressAnalytics } from "@/components/ProgressAnalytics";
 import { ThemeToggleButton } from "@/components/ThemeProviderShell";
+import { LandingView } from "@/components/LandingView";
 import {
   isPackageLockedForUser,
   redeemVoucherCode,
@@ -60,6 +62,7 @@ import { countPackageSubtests } from "@/lib/packages";
 import {
   OFFICIAL_SKD_CONFIG,
   SUBTEST_COLORS,
+  SUBTEST_HEX,
   evaluateSession,
   formatTime,
 } from "@/lib/scoring";
@@ -117,26 +120,26 @@ const SUBTEST_META: Record<
   TWK: {
     title: "Tes Wawasan Kebangsaan",
     scope: "Pancasila, UUD 1945, Bhinneka Tunggal Ika & NKRI",
-    icon: <SafetyCertificateOutlined style={{ color: "#1d4ed8", fontSize: 18 }} />,
-    bg: "#eff6ff",
-    accentColor: "#1d4ed8",
-    color: "blue",
+    icon: <SafetyCertificateOutlined style={{ color: "#c65205", fontSize: 18 }} />,
+    bg: "#fdf6ec",
+    accentColor: "#c65205",
+    color: "orange",
   },
   TIU: {
     title: "Tes Intelegensia Umum",
     scope: "Analogi Verbal, Numerik, Silogisme & Figural",
-    icon: <BulbOutlined style={{ color: "#6d28d9", fontSize: 18 }} />,
-    bg: "#f5f3ff",
-    accentColor: "#6d28d9",
-    color: "purple",
+    icon: <BulbOutlined style={{ color: "#2d4f6c", fontSize: 18 }} />,
+    bg: "#eff4f8",
+    accentColor: "#2d4f6c",
+    color: "blue",
   },
   TKP: {
     title: "Tes Karakteristik Pribadi",
     scope: "Pelayanan Publik, Jejaring Kerja, Sosial Budaya & TIK",
-    icon: <TeamOutlined style={{ color: "#0e7490", fontSize: 18 }} />,
-    bg: "#ecfeff",
-    accentColor: "#0e7490",
-    color: "cyan",
+    icon: <TeamOutlined style={{ color: "#2f5e41", fontSize: 18 }} />,
+    bg: "#eef5f0",
+    accentColor: "#2f5e41",
+    color: "green",
   },
 };
 
@@ -159,18 +162,19 @@ function SectionHeader({
         alignItems: "flex-end",
         flexWrap: "wrap",
         gap: 12,
-        paddingBottom: 12,
-        borderBottom: "1px solid #dbe2ea",
+        paddingBottom: 14,
+        borderBottom: "1px solid var(--app-border)",
       }}
     >
       <div style={{ minWidth: 0, flex: "1 1 300px" }}>
         <Title
           level={2}
+          className="app-serif-heading"
           style={{
             margin: 0,
-            fontSize: 23,
-            lineHeight: 1.25,
-            letterSpacing: "-0.02em",
+            fontSize: 27,
+            lineHeight: 1.2,
+            letterSpacing: "-0.025em",
           }}
         >
           {title}
@@ -225,6 +229,8 @@ export default function DashboardPage() {
   }, [bookmarkedIds, allQuestionMap]);
   const [voucherModalOpen, setVoucherModalOpen] = useState(false);
   const [voucherInput, setVoucherInput] = useState("");
+  const [redeemingVoucher, setRedeemingVoucher] = useState(false);
+  const [previewDashboard, setPreviewDashboard] = useState(false);
 
   const activePackages = useMemo<QuestionPackage[]>(() => {
     const enabled = managedPackages.filter((p) => p.enabled);
@@ -440,6 +446,11 @@ export default function DashboardPage() {
   }, [practicePackage, drillingSubtest]);
 
   const handleStartTryout = (packageId: string, completeToSkd = false) => {
+    if (isPackageLockedForUser(accessState, packageId)) {
+      message.warning("Paket soal ini masih terkunci. Tukar kode akses terlebih dahulu.");
+      setVoucherModalOpen(true);
+      return;
+    }
     const targetPkg = activePackages.find((p) => p.id === packageId);
     if (targetPkg && targetPkg.questions.length === 0 && !completeToSkd) {
       message.warning(
@@ -479,25 +490,70 @@ export default function DashboardPage() {
   };
 
   const handleStartTopic = (topic: string) => {
-    if (!practicePackage) {
-      message.warning("Belum ada paket soal yang terbuka untuk akun ini.");
+    const candidatePackages = [
+      ...(practicePackage ? [practicePackage] : []),
+      ...activePackages.filter(
+        (p) => p.id !== practicePackage?.id && !isPackageLockedForUser(accessState, p.id)
+      ),
+    ];
+    const targetPkg = candidatePackages.find((p) =>
+      p.questions.some((q) => q.topic === topic)
+    );
+    if (!targetPkg) {
+      message.warning(`Belum ada paket terbuka yang memuat soal topik "${topic}".`);
       return;
     }
     const session = createNewSession({
       mode: "practice_topic",
-      packageId: practicePackage.id,
+      packageId: targetPkg.id,
       topicFilter: topic,
       timed: practiceTimed,
     });
+    if (session.questionIds.length === 0) {
+      message.warning(`Belum ada soal untuk topik "${topic}".`);
+      return;
+    }
     router.push(`/exam/${session.id}`);
   };
 
   const breadcrumbLabel =
     NAV_ITEMS.find((i) => i.key === activeNav)?.label ?? "Tryout SKD";
 
+  if (
+    auth.loading &&
+    !previewDashboard &&
+    sessions.length === 0 &&
+    activeNav === "dashboard"
+  ) {
+    return (
+      <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", background: "var(--app-bg)" }}>
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (!auth.loading && !auth.isAuthenticated && !previewDashboard && sessions.length === 0) {
+    return <LandingView onTryDemo={() => setPreviewDashboard(true)} />;
+  }
+
+  const handleRedeemVoucher = async () => {
+    setRedeemingVoucher(true);
+    try {
+      const res = await redeemVoucherCode(voucherInput);
+      if (res.ok) {
+        message.success(res.message);
+        setVoucherInput("");
+        setVoucherModalOpen(false);
+      } else {
+        message.error(res.message);
+      }
+    } finally {
+      setRedeemingVoucher(false);
+    }
+  };
+
   return (
     <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)" }}>
-      {/* TOP BAR */}
       <Header className="app-top-header">
         <div
           style={{
@@ -576,7 +632,7 @@ export default function DashboardPage() {
             style={{
               marginTop: 8,
               paddingTop: 8,
-              borderTop: "1px solid #f1f5f9",
+              borderTop: "1px solid var(--app-border-subtle)",
               display: "flex",
               flexDirection: "column",
               gap: 4,
@@ -646,7 +702,7 @@ export default function DashboardPage() {
               style={{
                 marginTop: 8,
                 paddingTop: 8,
-                borderTop: "1px solid #e2e8f0",
+                borderTop: "1px solid var(--app-border)",
                 display: "flex",
                 flexDirection: "column",
                 gap: 4,
@@ -712,14 +768,14 @@ export default function DashboardPage() {
                 gap: 12,
                 padding: "10px 14px",
                 borderRadius: 10,
-                border: "1px solid #bfdbfe",
-                backgroundColor: "#eff6ff",
+                border: "1px solid var(--app-info-border)",
+                backgroundColor: "var(--app-info-bg)",
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                <ClockCircleOutlined style={{ color: "#1d4ed8", fontSize: 15, flexShrink: 0 }} />
-                <Text style={{ color: "#1e293b", fontSize: 13 }}>
-                  <Text strong style={{ color: "#0f172a" }}>
+                <ClockCircleOutlined style={{ color: "var(--app-accent)", fontSize: 15, flexShrink: 0 }} />
+                <Text style={{ color: "var(--app-text)", fontSize: 13 }}>
+                  <Text strong style={{ color: "var(--app-text)" }}>
                     Sesi aktif:
                   </Text>{" "}
                   {activeSession.title}{" "}
@@ -732,8 +788,9 @@ export default function DashboardPage() {
               <Button
                 size="small"
                 style={{
-                  borderColor: "#1b3f68",
-                  color: "#1b3f68",
+                  borderRadius: 999,
+                  borderColor: "var(--app-border)",
+                  color: "var(--app-text)",
                   fontWeight: 600,
                 }}
                 onClick={() => router.push(`/exam/${activeSession.id}`)}
@@ -758,13 +815,13 @@ export default function DashboardPage() {
                     gap: 12,
                     padding: "12px 16px",
                     borderRadius: 12,
-                    border: "1px solid #bfdbfe",
-                    background: "#eff6ff",
+                    border: "1px solid var(--app-info-border)",
+                    background: "var(--app-info-bg)",
                   }}
                 >
                   <Space size={10}>
-                    <SafetyCertificateOutlined style={{ color: "#1d4ed8", fontSize: 16 }} />
-                    <Text style={{ color: "#1e3a8a", fontSize: 13 }}>
+                    <SafetyCertificateOutlined style={{ color: "var(--app-accent)", fontSize: 16 }} />
+                    <Text style={{ color: "var(--app-text)", fontSize: 13 }}>
                       Anda masuk sebagai <strong>Administrator</strong>. Progres akun ini terpisah dari progres akun Peserta.
                     </Text>
                   </Space>
@@ -784,13 +841,13 @@ export default function DashboardPage() {
                 subtitle={`${profile.targetPosition} · ${profile.targetAgency}`}
                 meta={
                   <Space size={8} wrap>
-                    <Tag color="blue" style={{ margin: 0, borderRadius: 6 }}>
+                    <Tag color="orange" style={{ margin: 0, borderRadius: 999 }}>
                       Target SKD: {profile.targetScore} / 550
                     </Tag>
-                    <Tag style={{ margin: 0, borderRadius: 6 }}>
+                    <Tag style={{ margin: 0, borderRadius: 999 }}>
                       {activePackages.length} Paket Aktif
                     </Tag>
-                    <Tag style={{ margin: 0, borderRadius: 6 }}>
+                    <Tag style={{ margin: 0, borderRadius: 999 }}>
                       {bookmarkedQuestions.length} Soal Tersimpan
                     </Tag>
                   </Space>
@@ -808,7 +865,7 @@ export default function DashboardPage() {
               />
 
               <Card
-                style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
+                style={{ borderRadius: 16, borderColor: "var(--app-border)", overflow: "hidden" }}
                 styles={{ body: { padding: 0 } }}
               >
                 <Row>
@@ -834,13 +891,13 @@ export default function DashboardPage() {
                       label: "Sesi Selesai",
                       value: String(completedEvaluations.length),
                       sub: `${dashboardMetrics.fullTryoutCount} Tryout SKD penuh`,
-                      color: "#6d28d9",
+                      color: SUBTEST_HEX.TIU.light,
                     },
                     {
                       label: "Lulus Passing Grade",
                       value: `${dashboardMetrics.passCount} / ${dashboardMetrics.fullTryoutCount}`,
                       sub: "TWK 65 · TIU 80 · TKP 166",
-                      color: "#047857",
+                      color: "#2f5e41",
                     },
                   ].map((kpi) => (
                     <Col xs={12} sm={6} key={kpi.label} className="dashboard-kpi-cell">
@@ -867,8 +924,8 @@ export default function DashboardPage() {
                   {guidedStudy.weakestTopic && (
                     <Col xs={24} md={guidedStudy.wrongQuestionIds.length > 0 ? 12 : 24}>
                       <Card
-                        style={{ borderRadius: 14, borderColor: "#e2e8f0", height: "100%" }}
-                        styles={{ body: { padding: "12px 16px" } }}
+                        style={{ borderRadius: 16, borderColor: "var(--app-border)", height: "100%" }}
+                        styles={{ body: { padding: "14px 16px" } }}
                       >
                         <div
                           style={{
@@ -888,7 +945,7 @@ export default function DashboardPage() {
                                 Fokus Latihan Hari Ini
                               </Text>
                             </Space>
-                            <Text strong style={{ fontSize: 15, color: "#0f172a", display: "block" }}>
+                            <Text strong style={{ fontSize: 15, color: "var(--app-text)", display: "block" }}>
                               {guidedStudy.weakestTopic.topic}
                             </Text>
                             <Text type="secondary" className="tabular-nums" style={{ fontSize: 12.5 }}>
@@ -910,13 +967,13 @@ export default function DashboardPage() {
                               }
                             }}
                             style={{
-                              borderRadius: 8,
+                              borderRadius: 999,
                               height: 32,
                               paddingInline: 14,
                               fontWeight: 600,
-                              borderColor: "#cbd5e1",
-                              color: "#1b3f68",
-                              background: "#f8fafc",
+                              borderColor: "var(--app-border)",
+                              color: "var(--app-text)",
+                              background: "var(--app-subtle)",
                             }}
                           >
                             Latih Topik
@@ -929,8 +986,8 @@ export default function DashboardPage() {
                   {guidedStudy.wrongQuestionIds.length > 0 && (
                     <Col xs={24} md={guidedStudy.weakestTopic ? 12 : 24}>
                       <Card
-                        style={{ borderRadius: 14, borderColor: "#e2e8f0", height: "100%" }}
-                        styles={{ body: { padding: "12px 16px" } }}
+                        style={{ borderRadius: 16, borderColor: "var(--app-border)", height: "100%" }}
+                        styles={{ body: { padding: "14px 16px" } }}
                       >
                         <div
                           style={{
@@ -950,7 +1007,7 @@ export default function DashboardPage() {
                                 Soal Salah Terakhir
                               </Text>
                             </Space>
-                            <Text strong style={{ fontSize: 15, color: "#0f172a", display: "block" }} className="tabular-nums">
+                            <Text strong style={{ fontSize: 15, color: "var(--app-text)", display: "block" }} className="tabular-nums">
                               {guidedStudy.wrongQuestionIds.length} soal belum optimal
                             </Text>
                             <Text type="secondary" style={{ fontSize: 12.5, display: "block", lineHeight: 1.4 }}>
@@ -969,13 +1026,13 @@ export default function DashboardPage() {
                               router.push(`/exam/${s.id}`);
                             }}
                             style={{
-                              borderRadius: 8,
+                              borderRadius: 999,
                               height: 32,
                               paddingInline: 14,
                               fontWeight: 600,
-                              borderColor: "#cbd5e1",
-                              color: "#1b3f68",
-                              background: "#f8fafc",
+                              borderColor: "var(--app-border)",
+                              color: "var(--app-text)",
+                              background: "var(--app-subtle)",
                             }}
                           >
                             Ulangi Soal
@@ -989,7 +1046,7 @@ export default function DashboardPage() {
 
               <Card
                 title="Kesiapan Passing Grade Subtes"
-                style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
+                style={{ borderRadius: 16, borderColor: "var(--app-border)", overflow: "hidden" }}
                 styles={{
                   header: { padding: "10px 18px", minHeight: 42 },
                   body: { padding: dashboardMetrics.latestFullTryout ? 0 : "14px 18px" },
@@ -1018,12 +1075,8 @@ export default function DashboardPage() {
                       const passed = score >= pg;
                       const pct = Math.min(100, Math.round((score / maxScore) * 100));
                       const barColor = passed
-                        ? "#22c55e"
-                        : sub === "TWK"
-                        ? "#3b82f6"
-                        : sub === "TIU"
-                        ? "#8b5cf6"
-                        : "#06b6d4";
+                        ? "#2f5e41"
+                        : SUBTEST_HEX[sub].light;
                       return (
                         <Col xs={24} md={8} key={sub} className="dashboard-subtest-cell">
                           <div
@@ -1034,7 +1087,7 @@ export default function DashboardPage() {
                               marginBottom: 6,
                             }}
                           >
-                            <Text strong style={{ color: SUBTEST_COLORS[sub] }}>
+                            <Text strong style={{ color: SUBTEST_HEX[sub].light }}>
                               {sub}
                             </Text>
                             <Tag color={passed ? "success" : "warning"} style={{ margin: 0 }}>
@@ -1088,11 +1141,11 @@ export default function DashboardPage() {
                     hoverable
                     size="small"
                     onClick={() => navigateToSection("tryout")}
-                    style={{ borderRadius: 12, borderColor: "#dbeafe", background: "#eff6ff" }}
+                    style={{ borderRadius: 14, borderColor: "var(--app-info-border)", background: "var(--app-info-bg)" }}
                   >
                     <Space orientation="vertical" size={4}>
-                      <FileTextOutlined style={{ fontSize: 18, color: "#1d4ed8" }} />
-                      <Text strong style={{ color: "#1e3a8a" }}>Tryout SKD CAT</Text>
+                      <FileTextOutlined style={{ fontSize: 18, color: "var(--app-accent)" }} />
+                      <Text strong style={{ color: "var(--app-text)" }}>Tryout SKD CAT</Text>
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         Simulasi 110 soal standar BKN (100 menit)
                       </Text>
@@ -1104,11 +1157,11 @@ export default function DashboardPage() {
                     hoverable
                     size="small"
                     onClick={() => navigateToSection("subtest")}
-                    style={{ borderRadius: 12, borderColor: "#ede9fe", background: "#f5f3ff" }}
+                    style={{ borderRadius: 14, borderColor: "var(--app-border)", background: "var(--app-surface)" }}
                   >
                     <Space orientation="vertical" size={4}>
-                      <AppstoreOutlined style={{ fontSize: 18, color: "#6d28d9" }} />
-                      <Text strong style={{ color: "#4c1d95" }}>Latihan Subtes</Text>
+                      <AppstoreOutlined style={{ fontSize: 18, color: SUBTEST_HEX.TIU.light }} />
+                      <Text strong style={{ color: "var(--app-text)" }}>Latihan Subtes</Text>
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         Fokus pertajam TWK, TIU, atau TKP
                       </Text>
@@ -1120,11 +1173,11 @@ export default function DashboardPage() {
                     hoverable
                     size="small"
                     onClick={() => navigateToSection("drilling")}
-                    style={{ borderRadius: 12, borderColor: "#cffafe", background: "#ecfeff" }}
+                    style={{ borderRadius: 14, borderColor: "var(--app-border)", background: "var(--app-surface)" }}
                   >
                     <Space orientation="vertical" size={4}>
-                      <BulbOutlined style={{ fontSize: 18, color: "#0e7490" }} />
-                      <Text strong style={{ color: "#155e75" }}>Drilling Topik</Text>
+                      <BulbOutlined style={{ fontSize: 18, color: "var(--app-accent)" }} />
+                      <Text strong style={{ color: "var(--app-text)" }}>Drilling Topik</Text>
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         Latihan cepat berdasarkan topik spesifik
                       </Text>
@@ -1136,11 +1189,11 @@ export default function DashboardPage() {
                     hoverable
                     size="small"
                     onClick={() => navigateToSection("history")}
-                    style={{ borderRadius: 12, borderColor: "#d1fae5", background: "#ecfdf5" }}
+                    style={{ borderRadius: 14, borderColor: "var(--app-border)", background: "var(--app-surface)" }}
                   >
                     <Space orientation="vertical" size={4}>
-                      <BarChartOutlined style={{ fontSize: 18, color: "#047857" }} />
-                      <Text strong style={{ color: "#065f46" }}>Riwayat & Evaluasi</Text>
+                      <BarChartOutlined style={{ fontSize: 18, color: "#2f5e41" }} />
+                      <Text strong style={{ color: "var(--app-text)" }}>Riwayat & Evaluasi</Text>
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         Tinjau skor, waktu, dan pembahasan
                       </Text>
@@ -1151,9 +1204,6 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* =============================================================== */}
-          {/* VIEW 1: TRYOUT SKD                                              */}
-          {/* =============================================================== */}
           {activeNav === "tryout" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
               <SectionHeader
@@ -1164,7 +1214,7 @@ export default function DashboardPage() {
                     <Tag className="tabular-nums" style={{ margin: 0, borderRadius: 6 }}>
                       <FileTextOutlined /> {activePackages.length} paket tryout
                     </Tag>
-                    <Tag color="blue" className="tabular-nums" style={{ margin: 0, borderRadius: 6 }}>
+                    <Tag color="orange" className="tabular-nums" style={{ margin: 0, borderRadius: 999 }}>
                       <BarChartOutlined />{" "}
                       {avgSkdScore ? `Rata-rata skor: ${avgSkdScore}` : "Passing Grade: 65 / 80 / 166"}
                     </Tag>
@@ -1180,9 +1230,9 @@ export default function DashboardPage() {
                   alignItems: "center",
                   flexWrap: "wrap",
                   gap: "12px 20px",
-                  background: "#ffffff",
-                  border: "1px solid #dbe2ea",
-                  borderRadius: 12,
+                  background: "var(--app-surface)",
+                  border: "1px solid var(--app-border)",
+                  borderRadius: 14,
                   padding: "12px 16px",
                 }}
               >
@@ -1241,9 +1291,9 @@ export default function DashboardPage() {
                       className="list-row-card"
                       style={{
                         padding: "18px 20px",
-                        borderRadius: 14,
+                        borderRadius: 16,
                         gap: 16,
-                        background: isLocked ? "#f8fafc" : "#ffffff",
+                        background: isLocked ? "var(--app-subtle)" : "var(--app-surface)",
                       }}
                     >
                       <div
@@ -1261,11 +1311,11 @@ export default function DashboardPage() {
                             height: 44,
                             borderRadius: 12,
                             background: isLocked
-                              ? "#e2e8f0"
+                              ? "var(--app-border-subtle)"
                               : pkg.isCompleteSkd
-                              ? "#eff6ff"
-                              : "#f1f5f9",
-                            color: isLocked ? "#64748b" : "#1d4ed8",
+                              ? "var(--app-info-bg)"
+                              : "var(--app-subtle)",
+                            color: isLocked ? "var(--app-text-secondary)" : "var(--app-accent)",
                             display: "grid",
                             placeItems: "center",
                             fontSize: 18,
@@ -1289,15 +1339,15 @@ export default function DashboardPage() {
                               strong
                               style={{
                                 fontSize: 16,
-                                color: isLocked ? "#475569" : "#0f172a",
+                                color: isLocked ? "var(--app-text-secondary)" : "var(--app-text)",
                                 lineHeight: 1.35,
                               }}
                             >
-                              {pkg.name} —{" "}
+                              {pkg.name} ·{" "}
                               {pkg.isCompleteSkd ? "Simulasi SKD Lengkap" : "Latihan Proporsional"}
                             </Text>
                             <Tag
-                              color={isLocked ? "default" : pkg.isCompleteSkd ? "blue" : "default"}
+                              color={isLocked ? "default" : pkg.isCompleteSkd ? "orange" : "default"}
                               style={{ margin: 0, fontWeight: 600 }}
                             >
                               {isLocked ? "Terkunci" : pkg.isCompleteSkd ? "Standar CAT BKN" : "Parsial"}
@@ -1307,7 +1357,7 @@ export default function DashboardPage() {
                           <Text
                             style={{
                               fontSize: 13,
-                              color: "#64748b",
+                              color: "var(--app-text-secondary)",
                               display: "block",
                               marginBottom: 10,
                               lineHeight: 1.5,
@@ -1328,26 +1378,26 @@ export default function DashboardPage() {
                           >
                             <span
                               style={{
-                                background: isLocked ? "#f1f5f9" : "#f8fafc",
-                                border: "1px solid #e2e8f0",
+                                background: "var(--app-subtle)",
+                                border: "1px solid var(--app-border)",
                                 borderRadius: 7,
                                 padding: "2px 9px",
-                                color: "#475569",
+                                color: "var(--app-text-secondary)",
                               }}
                             >
-                              <strong style={{ color: isLocked ? "#475569" : "#1e293b" }}>
+                              <strong style={{ color: "var(--app-text)" }}>
                                 {pkg.questions.length}
                               </strong>{" "}
                               soal ·{" "}
-                              <strong style={{ color: isLocked ? "#475569" : "#1e293b" }}>
+                              <strong style={{ color: "var(--app-text)" }}>
                                 {minutes}
                               </strong>{" "}
                               menit
                             </span>
                             <span
                               style={{
-                                background: isLocked ? "#f1f5f9" : "#eff6ff",
-                                color: isLocked ? "#475569" : "#1d4ed8",
+                                background: isLocked ? "var(--app-subtle)" : "#fdf6ec",
+                                color: isLocked ? "var(--app-text-secondary)" : "#c65205",
                                 borderRadius: 7,
                                 padding: "2px 8px",
                                 fontWeight: 600,
@@ -1357,8 +1407,8 @@ export default function DashboardPage() {
                             </span>
                             <span
                               style={{
-                                background: isLocked ? "#f1f5f9" : "#f5f3ff",
-                                color: isLocked ? "#475569" : "#6d28d9",
+                                background: isLocked ? "var(--app-subtle)" : "#eff4f8",
+                                color: isLocked ? "var(--app-text-secondary)" : "#2d4f6c",
                                 borderRadius: 7,
                                 padding: "2px 8px",
                                 fontWeight: 600,
@@ -1368,8 +1418,8 @@ export default function DashboardPage() {
                             </span>
                             <span
                               style={{
-                                background: isLocked ? "#f1f5f9" : "#ecfeff",
-                                color: isLocked ? "#475569" : "#0e7490",
+                                background: isLocked ? "var(--app-subtle)" : "#eef5f0",
+                                color: isLocked ? "var(--app-text-secondary)" : "#2f5e41",
                                 borderRadius: 7,
                                 padding: "2px 8px",
                                 fontWeight: 600,
@@ -1411,7 +1461,7 @@ export default function DashboardPage() {
                                 style={{
                                   height: 4,
                                   borderRadius: 999,
-                                  backgroundColor: "#e2e8f0",
+                                  backgroundColor: "var(--app-border)",
                                   overflow: "hidden",
                                 }}
                               >
@@ -1419,7 +1469,7 @@ export default function DashboardPage() {
                                   style={{
                                     height: "100%",
                                     width: `${ongoingPct}%`,
-                                    backgroundColor: "#059669",
+                                    backgroundColor: "#2f5e41",
                                     borderRadius: 999,
                                   }}
                                 />
@@ -1436,10 +1486,10 @@ export default function DashboardPage() {
                             className="mobile-cta-btn"
                             onClick={() => setVoucherModalOpen(true)}
                             style={{
-                              background: "#ffffff",
-                              borderColor: "#cbd5e1",
-                              color: "#334155",
-                              borderRadius: 10,
+                              background: "var(--app-surface)",
+                              borderColor: "var(--app-border)",
+                              color: "var(--app-text)",
+                              borderRadius: 999,
                               height: 38,
                               minWidth: 152,
                               fontWeight: 600,
@@ -1500,14 +1550,14 @@ export default function DashboardPage() {
                   alignItems: "center",
                   flexWrap: "wrap",
                   gap: "12px 24px",
-                  background: "#ffffff",
-                  border: "1px solid #dbe2ea",
-                  borderRadius: 12,
+                  background: "var(--app-surface)",
+                  border: "1px solid var(--app-border)",
+                  borderRadius: 14,
                   padding: "12px 16px",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                  <Text strong style={{ fontSize: 13, color: "#334155" }}>
+                  <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
                     Sumber Paket
                   </Text>
                   <Select
@@ -1524,7 +1574,7 @@ export default function DashboardPage() {
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <Text strong style={{ fontSize: 13, color: "#334155" }}>
+                  <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
                     Mode Waktu
                   </Text>
                   <Switch
@@ -1590,7 +1640,7 @@ export default function DashboardPage() {
                               strong
                               style={{
                                 fontSize: 16,
-                                color: "#0f172a",
+                                color: "var(--app-text)",
                                 lineHeight: 1.35,
                               }}
                             >
@@ -1604,7 +1654,7 @@ export default function DashboardPage() {
                           <Text
                             style={{
                               fontSize: 13,
-                              color: "#64748b",
+                              color: "var(--app-text-secondary)",
                               display: "block",
                               marginBottom: 10,
                               lineHeight: 1.5,
@@ -1625,22 +1675,22 @@ export default function DashboardPage() {
                           >
                             <span
                               style={{
-                                background: "#f8fafc",
-                                border: "1px solid #e2e8f0",
+                                background: "var(--app-subtle)",
+                                border: "1px solid var(--app-border)",
                                 borderRadius: 7,
                                 padding: "2px 9px",
-                                color: "#475569",
+                                color: "var(--app-text-secondary)",
                               }}
                             >
-                              <strong style={{ color: "#1e293b" }}>{qCount}</strong> soal
+                              <strong style={{ color: "var(--app-text)" }}>{qCount}</strong> soal
                             </span>
                             <span
                               style={{
-                                background: "#eff6ff",
-                                border: "1px solid #dbeafe",
+                                background: "var(--app-info-bg)",
+                                border: "1px solid var(--app-info-border)",
                                 borderRadius: 7,
                                 padding: "2px 9px",
-                                color: "#1b3f68",
+                                color: "var(--app-accent)",
                                 fontWeight: 600,
                               }}
                             >
@@ -1648,16 +1698,16 @@ export default function DashboardPage() {
                             </span>
                             <span
                               style={{
-                                background: "#f8fafc",
-                                border: "1px solid #e2e8f0",
+                                background: "var(--app-subtle)",
+                                border: "1px solid var(--app-border)",
                                 borderRadius: 7,
                                 padding: "2px 9px",
-                                color: "#475569",
+                                color: "var(--app-text-secondary)",
                               }}
                             >
-                              Maks <strong style={{ color: "#1e293b" }}>{qCount * 5}</strong>
+                              Maks <strong style={{ color: "var(--app-text)" }}>{qCount * 5}</strong>
                             </span>
-                            <span style={{ color: "#64748b", paddingLeft: 2 }}>
+                            <span style={{ color: "var(--app-text-secondary)", paddingLeft: 2 }}>
                               <ClockCircleOutlined style={{ marginRight: 4 }} />
                               {practiceTimed ? `${estimatedMinutes} menit` : "Tanpa batas waktu"}
                             </span>
@@ -1702,9 +1752,9 @@ export default function DashboardPage() {
                   alignItems: "center",
                   flexWrap: "wrap",
                   gap: "12px 24px",
-                  background: "#ffffff",
-                  border: "1px solid #dbe2ea",
-                  borderRadius: 12,
+                  background: "var(--app-surface)",
+                  border: "1px solid var(--app-border)",
+                  borderRadius: 14,
                   padding: "12px 16px",
                 }}
               >
@@ -1723,7 +1773,7 @@ export default function DashboardPage() {
 
                 <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <Text strong style={{ fontSize: 13, color: "#334155" }}>
+                    <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
                       Paket
                     </Text>
                     <Select
@@ -1739,7 +1789,7 @@ export default function DashboardPage() {
                     />
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <Text strong style={{ fontSize: 13, color: "#334155" }}>
+                    <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
                       Timer
                     </Text>
                     <Switch
@@ -1754,7 +1804,7 @@ export default function DashboardPage() {
 
               {/* Grouped Topic List per Subtest */}
               {!practicePackage ? (
-                <Card style={{ borderRadius: 14, borderColor: "#e2e8f0" }}>
+                <Card style={{ borderRadius: 16, borderColor: "var(--app-border)" }}>
                   <Empty
                     description="Belum ada paket soal yang terbuka untuk akun Anda. Masukkan kode akses untuk membuka paket."
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -1780,15 +1830,15 @@ export default function DashboardPage() {
                       <Card
                         key={sub}
                         style={{
-                          borderRadius: 14,
-                          borderColor: "#e2e8f0",
+                          borderRadius: 16,
+                          borderColor: "var(--app-border)",
                           overflow: "hidden",
                         }}
                         styles={{
                           header: {
                             padding: "14px 20px",
-                            background: "#f8fafc",
-                            borderBottom: "1px solid #e2e8f0",
+                            background: "var(--app-subtle)",
+                            borderBottom: "1px solid var(--app-border)",
                           },
                           body: { padding: 0 },
                         }}
@@ -1816,8 +1866,8 @@ export default function DashboardPage() {
                                 {meta.icon}
                               </span>
                               <div>
-                                <Text strong style={{ fontSize: 15, color: "#0f172a", display: "block", lineHeight: 1.3 }}>
-                                  {sub} — {meta.title}
+                                <Text strong style={{ fontSize: 15, color: "var(--app-text)", display: "block", lineHeight: 1.3 }}>
+                                  {sub} · {meta.title}
                                 </Text>
                               </div>
                             </Space>
@@ -1836,10 +1886,10 @@ export default function DashboardPage() {
                               justifyContent: "space-between",
                               gap: 16,
                               padding: "14px 20px",
-                              borderTop: idx === 0 ? "none" : "1px solid #f1f5f9",
+                              borderTop: idx === 0 ? "none" : "1px solid var(--app-border-subtle)",
                             }}
                           >
-                            <Text strong style={{ fontSize: 14, color: "#1e293b", minWidth: 0, lineHeight: 1.45 }}>
+                            <Text strong style={{ fontSize: 14, color: "var(--app-text)", minWidth: 0, lineHeight: 1.45 }}>
                               {row.topic}
                             </Text>
 
@@ -1856,13 +1906,13 @@ export default function DashboardPage() {
                                 icon={<PlayCircleOutlined />}
                                 onClick={() => handleStartTopic(row.topic)}
                                 style={{
-                                  borderRadius: 8,
+                                  borderRadius: 999,
                                   height: 32,
                                   paddingInline: 14,
                                   fontWeight: 600,
-                                  borderColor: "#cbd5e1",
-                                  color: "#1b3f68",
-                                  background: "#f8fafc",
+                                  borderColor: "var(--app-border)",
+                                  color: "var(--app-text)",
+                                  background: "var(--app-subtle)",
                                 }}
                               >
                                 Latih
@@ -1906,9 +1956,9 @@ export default function DashboardPage() {
                     alignItems: "center",
                     flexWrap: "wrap",
                     gap: "12px 24px",
-                    background: "#ffffff",
-                    border: "1px solid #dbe2ea",
-                    borderRadius: 12,
+                    background: "var(--app-surface)",
+                    border: "1px solid var(--app-border)",
+                    borderRadius: 14,
                     padding: "12px 16px",
                   }}
                 >
@@ -1926,7 +1976,7 @@ export default function DashboardPage() {
                   </Space>
 
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <Text strong style={{ fontSize: 13, color: "#334155" }}>
+                    <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
                       Tutor
                     </Text>
                     <Select
@@ -1942,7 +1992,7 @@ export default function DashboardPage() {
                 </div>
 
                 {filteredVideos.length === 0 ? (
-                  <Card style={{ borderRadius: 14, borderColor: "#e2e8f0" }}>
+                  <Card style={{ borderRadius: 16, borderColor: "var(--app-border)" }}>
                     <Empty description="Tidak ada video yang sesuai dengan filter ini." />
                   </Card>
                 ) : (
@@ -1955,15 +2005,15 @@ export default function DashboardPage() {
                         <Card
                           key={sub}
                           style={{
-                            borderRadius: 14,
-                            borderColor: "#e2e8f0",
+                            borderRadius: 16,
+                            borderColor: "var(--app-border)",
                             overflow: "hidden",
                           }}
                           styles={{
                             header: {
                               padding: "14px 20px",
-                              background: "#f8fafc",
-                              borderBottom: "1px solid #e2e8f0",
+                              background: "var(--app-subtle)",
+                              borderBottom: "1px solid var(--app-border)",
                             },
                             body: { padding: 0 },
                           }}
@@ -1990,8 +2040,8 @@ export default function DashboardPage() {
                                 >
                                   {meta.icon}
                                 </span>
-                                <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
-                                  {sub} — {meta.title}
+                                <Text strong style={{ fontSize: 15, color: "var(--app-text)" }}>
+                                  {sub} · {meta.title}
                                 </Text>
                               </Space>
                               <Tag color={meta.color} style={{ margin: 0, fontWeight: 600 }}>
@@ -2015,8 +2065,8 @@ export default function DashboardPage() {
                               <div
                                 key={video.id}
                                 style={{
-                                  borderTop: idx === 0 ? "none" : "1px solid #f1f5f9",
-                                  background: isPlaying ? "#f8fafc" : "#ffffff",
+                                  borderTop: idx === 0 ? "none" : "1px solid var(--app-border-subtle)",
+                                  background: isPlaying ? "var(--app-subtle)" : "var(--app-surface)",
                                 }}
                               >
                                 <div
@@ -2034,7 +2084,7 @@ export default function DashboardPage() {
                                       strong
                                       style={{
                                         fontSize: 14.5,
-                                        color: "#0f172a",
+                                        color: "var(--app-text)",
                                         display: "block",
                                         lineHeight: 1.4,
                                         marginBottom: 4,
@@ -2045,9 +2095,9 @@ export default function DashboardPage() {
                                     <Space size={8} wrap>
                                       <span
                                         style={{
-                                          background: "#f8fafc",
-                                          border: "1px solid #e2e8f0",
-                                          color: "#334155",
+                                          background: "var(--app-subtle)",
+                                          border: "1px solid var(--app-border)",
+                                          color: "var(--app-text-secondary)",
                                           borderRadius: 6,
                                           padding: "1px 8px",
                                           fontSize: 12,
@@ -2066,22 +2116,12 @@ export default function DashboardPage() {
                                     <Button
                                       size="small"
                                       type={isPlaying ? "default" : "primary"}
+                                      className={isPlaying ? undefined : "btn-primary-gradient"}
                                       icon={<PlayCircleOutlined />}
                                       onClick={() =>
                                         setPlayingVideoId(isPlaying ? null : video.id)
                                       }
-                                      style={
-                                        isPlaying
-                                          ? { borderRadius: 8, height: 32, paddingInline: 12 }
-                                          : {
-                                              background: "#1b3f68",
-                                              borderColor: "#1b3f68",
-                                              borderRadius: 8,
-                                              height: 32,
-                                              paddingInline: 12,
-                                              fontWeight: 600,
-                                            }
-                                      }
+                                      style={{ borderRadius: 999, height: 32, paddingInline: 14, fontWeight: 600 }}
                                     >
                                       {isPlaying ? "Tutup" : "Putar Video"}
                                     </Button>
@@ -2096,13 +2136,13 @@ export default function DashboardPage() {
                                         }
                                       }}
                                       style={{
-                                        borderRadius: 8,
+                                        borderRadius: 999,
                                         height: 32,
-                                        paddingInline: 12,
+                                        paddingInline: 14,
                                         fontWeight: 600,
-                                        borderColor: "#cbd5e1",
-                                        color: "#1b3f68",
-                                        background: "#f8fafc",
+                                        borderColor: "var(--app-border)",
+                                        color: "var(--app-text)",
+                                        background: "var(--app-subtle)",
                                       }}
                                     >
                                       Latih Topik
@@ -2119,8 +2159,8 @@ export default function DashboardPage() {
                                         paddingTop: "56.25%",
                                         borderRadius: 12,
                                         overflow: "hidden",
-                                        background: "#0f172a",
-                                        border: "1px solid #e2e8f0",
+                                        background: "#1c1917",
+                                        border: "1px solid var(--app-border)",
                                       }}
                                     >
                                       <iframe
@@ -2152,9 +2192,6 @@ export default function DashboardPage() {
             );
           })()}
 
-          {/* =============================================================== */}
-          {/* VIEW 5: SOAL TERSIMPAN (BOOKMARK)                               */}
-          {/* =============================================================== */}
           {activeNav === "bookmarks" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
               <SectionHeader
@@ -2202,14 +2239,14 @@ export default function DashboardPage() {
                           <Tag color={SUBTEST_COLORS[q.subtest]} style={{ margin: 0, fontWeight: 600 }}>
                             {q.subtest}
                           </Tag>
-                          <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+                          <Text strong style={{ fontSize: 15, color: "var(--app-text)" }}>
                             {q.topic}
                           </Text>
                           <Tag style={{ margin: 0 }}>{q.difficulty}</Tag>
                         </Space>
                         <Text
                           ellipsis={{ tooltip: q.prompt }}
-                          style={{ display: "block", fontSize: 13, color: "#64748b" }}
+                          style={{ display: "block", fontSize: 13, color: "var(--app-text-secondary)" }}
                         >
                           {q.prompt}
                         </Text>
@@ -2231,9 +2268,6 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* =============================================================== */}
-          {/* VIEW 5: PROGRES & ANALITIK KELEMAHAN                            */}
-          {/* =============================================================== */}
           {activeNav === "analytics" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
               <SectionHeader
@@ -2248,9 +2282,6 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* =============================================================== */}
-          {/* VIEW 6: RIWAYAT & EVALUASI                                      */}
-          {/* =============================================================== */}
           {activeNav === "history" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
               <SectionHeader
@@ -2283,16 +2314,16 @@ export default function DashboardPage() {
                             marginBottom: 6,
                           }}
                         >
-                          <Text strong style={{ fontSize: 16, color: "#0f172a" }}>
+                          <Text strong style={{ fontSize: 16, color: "var(--app-text)" }}>
                             {record.title}
                           </Text>
                           {record.passedAllPassingGrades ? (
                             <Tag
                               icon={<CheckCircleOutlined />}
                               style={{
-                                backgroundColor: "#ecfdf5",
-                                borderColor: "#a7f3d0",
-                                color: "#047857",
+                                backgroundColor: "var(--app-success-bg)",
+                                borderColor: "var(--app-success-border)",
+                                color: "#2f5e41",
                                 borderRadius: 999,
                                 fontWeight: 600,
                                 paddingInline: 10,
@@ -2319,8 +2350,8 @@ export default function DashboardPage() {
                         >
                           <span
                             style={{
-                              background: record.passedAllPassingGrades ? "#ecfdf5" : "#eff6ff",
-                              color: record.passedAllPassingGrades ? "#047857" : "#1b3f68",
+                              background: record.passedAllPassingGrades ? "var(--app-success-bg)" : "var(--app-info-bg)",
+                              color: record.passedAllPassingGrades ? "#2f5e41" : "var(--app-accent)",
                               borderRadius: 7,
                               padding: "2px 9px",
                               fontWeight: 600,
@@ -2330,16 +2361,16 @@ export default function DashboardPage() {
                           </span>
                           <span
                             style={{
-                              background: "#f8fafc",
-                              border: "1px solid #e2e8f0",
+                              background: "var(--app-subtle)",
+                              border: "1px solid var(--app-border)",
                               borderRadius: 7,
                               padding: "2px 9px",
-                              color: "#475569",
+                              color: "var(--app-text-secondary)",
                             }}
                           >
                             Durasi {formatTime(record.durationUsedSeconds)}
                           </span>
-                          <span style={{ color: "#64748b" }}>
+                          <span style={{ color: "var(--app-text-secondary)" }}>
                             {new Date(record.completedAt).toLocaleString("id-ID")}
                           </span>
                         </div>
@@ -2384,35 +2415,18 @@ export default function DashboardPage() {
         onCancel={() => setVoucherModalOpen(false)}
         okText="Aktifkan Akses"
         cancelText="Batal"
-        onOk={() => {
-          const res = redeemVoucherCode(voucherInput);
-          if (res.ok) {
-            message.success(res.message);
-            setVoucherInput("");
-            setVoucherModalOpen(false);
-          } else {
-            message.error(res.message);
-          }
-        }}
+        confirmLoading={redeemingVoucher}
+        onOk={handleRedeemVoucher}
       >
         <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>
           Masukkan kode voucher yang Anda terima untuk membuka paket tryout berbayar.
         </Text>
         <Input
           prefix={<KeyOutlined style={{ color: "#94a3b8" }} />}
-          placeholder="Contoh: CPNS2026"
+          placeholder="Masukkan kode akses"
           value={voucherInput}
           onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
-          onPressEnter={() => {
-            const res = redeemVoucherCode(voucherInput);
-            if (res.ok) {
-              message.success(res.message);
-              setVoucherInput("");
-              setVoucherModalOpen(false);
-            } else {
-              message.error(res.message);
-            }
-          }}
+          onPressEnter={handleRedeemVoucher}
         />
       </Modal>
     </Layout>

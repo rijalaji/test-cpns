@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { ThemeProviderShell } from "@/components/ThemeProviderShell";
 import "./globals.css";
@@ -10,16 +10,25 @@ const jakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-display",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.ujianasn.web.id"),
   title: {
-    default: "UjianASN — Simulasi CAT SKD (TWK, TIU, TKP)",
+    default: "UjianASN · Simulasi CAT SKD (TWK, TIU, TKP)",
     template: "%s | UjianASN",
   },
   description:
     "Aplikasi web simulasi CAT BKN & latihan soal SKD CPNS: TWK, TIU (termasuk Figural), dan TKP dengan pembahasan lengkap.",
   keywords: ["CPNS", "SKD", "CAT BKN", "Tryout CPNS", "TWK", "TIU", "TKP"],
   openGraph: {
-    title: "UjianASN — Simulasi CAT SKD (TWK, TIU, TKP)",
+    title: "UjianASN · Simulasi CAT SKD (TWK, TIU, TKP)",
     description:
       "Simulasi CAT BKN 110 soal, latihan subtes, drilling topik, dan analitik passing grade SKD CPNS.",
     type: "website",
@@ -33,7 +42,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={jakartaSans.className} suppressHydrationWarning>
+    <html
+      lang="id"
+      className={`${jakartaSans.className} ${newsreader.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{

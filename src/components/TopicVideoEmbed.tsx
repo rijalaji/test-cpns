@@ -20,9 +20,9 @@ export function TopicVideoEmbed({ videos }: { videos: TopicVideo[] }) {
       style={{
         marginTop: 12,
         padding: "12px 14px",
-        borderRadius: 10,
-        background: "#ffffff",
-        border: "1px solid #dbe2ea",
+        borderRadius: 12,
+        background: "var(--app-surface)",
+        border: "1px solid var(--app-border)",
         display: "flex",
         flexDirection: "column",
         gap: 10,
@@ -39,7 +39,7 @@ export function TopicVideoEmbed({ videos }: { videos: TopicVideo[] }) {
       >
         <Space size={8}>
           <YoutubeOutlined style={{ color: "#dc2626", fontSize: 16 }} />
-          <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
+          <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
             Video Pembahasan Topik Terkait
           </Text>
         </Space>
@@ -59,8 +59,8 @@ export function TopicVideoEmbed({ videos }: { videos: TopicVideo[] }) {
             key={video.id}
             style={{
               borderRadius: 10,
-              border: "1px solid #e2e8f0",
-              background: "#f8fafc",
+              border: "1px solid var(--app-border)",
+              background: "var(--app-subtle)",
               overflow: "hidden",
             }}
           >
@@ -79,7 +79,7 @@ export function TopicVideoEmbed({ videos }: { videos: TopicVideo[] }) {
                   <Tag color="red" style={{ margin: 0, fontWeight: 600, fontSize: 11 }}>
                     {video.channelName}
                   </Tag>
-                  <Text strong style={{ fontSize: 13, color: "#0f172a" }}>
+                  <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
                     {video.videoTitle}
                   </Text>
                 </Space>
@@ -89,19 +89,10 @@ export function TopicVideoEmbed({ videos }: { videos: TopicVideo[] }) {
                 <Button
                   size="small"
                   type={isExpanded ? "default" : "primary"}
+                  className={isExpanded ? undefined : "btn-primary-gradient"}
                   icon={<PlayCircleOutlined />}
                   onClick={() => setActiveVideoId(isExpanded ? null : video.id)}
-                  style={
-                    isExpanded
-                      ? { borderRadius: 8, height: 32 }
-                      : {
-                          background: "#1b3f68",
-                          borderColor: "#1b3f68",
-                          borderRadius: 8,
-                          height: 32,
-                          fontWeight: 600,
-                        }
-                  }
+                  style={{ borderRadius: 999, height: 32, paddingInline: 12, fontWeight: 600 }}
                 >
                   {isExpanded ? "Tutup Video" : "Putar Video"}
                 </Button>
@@ -114,8 +105,8 @@ export function TopicVideoEmbed({ videos }: { videos: TopicVideo[] }) {
                   position: "relative",
                   width: "100%",
                   paddingTop: "56.25%",
-                  background: "#0f172a",
-                  borderTop: "1px solid #e2e8f0",
+                  background: "#1c1917",
+                  borderTop: "1px solid var(--app-border)",
                 }}
               >
                 <iframe

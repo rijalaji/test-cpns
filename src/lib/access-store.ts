@@ -2,9 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import {
-  getDeviceId,
   getScopedStorageKey,
   getSupabaseClient,
+  isAuthenticatedSync,
   onOwnerChange,
   runSupabaseWrite,
 } from "@/lib/supabase";
@@ -31,14 +31,7 @@ interface AccessState {
 const DEFAULT_STATE: AccessState = {
   lockedPackageIds: [],
   unlockedPackageIds: [],
-  vouchers: [
-    {
-      code: "CPNS2026",
-      label: "Akses Semua Paket",
-      packageIds: [],
-      createdAt: 1796280000000,
-    },
-  ],
+  vouchers: [],
 };
 
 let cachedStorageKey: string | undefined;
@@ -129,16 +122,17 @@ export function hydrateAccessFromRemote(remote: {
   lockedPackageIds: string[];
   unlockedPackageIds: string[];
   vouchers: VoucherCode[];
+  isAdmin?: boolean;
 }): void {
   if (!isBrowser()) return;
   const current = readState();
-  const mergedUnlocked = Array.from(
-    new Set([...current.unlockedPackageIds, ...remote.unlockedPackageIds])
-  );
+  const mergedUnlocked = isAuthenticatedSync()
+    ? Array.from(new Set(remote.unlockedPackageIds))
+    : current.unlockedPackageIds;
   commitState({
     lockedPackageIds: remote.lockedPackageIds,
     unlockedPackageIds: mergedUnlocked,
-    vouchers: remote.vouchers.length > 0 ? remote.vouchers : current.vouchers,
+    vouchers: remote.isAdmin ? remote.vouchers : [],
   });
 }
 
@@ -213,39 +207,71 @@ export function deleteVoucherCode(code: string): void {
   }
 }
 
-export function redeemVoucherCode(rawCode: string): {
+export async function redeemVoucherCode(rawCode: string): Promise<{
   ok: boolean;
   message: string;
-} {
+}> {
   const state = readState();
   const code = rawCode.trim().toUpperCase();
   if (!code) {
     return { ok: false, message: "Masukkan kode akses terlebih dahulu." };
   }
-  const found = state.vouchers.find((v) => v.code === code);
-  if (!found) {
-    return { ok: false, message: "Kode akses tidak valid atau tidak ditemukan." };
-  }
-
-  const targets =
-    found.packageIds.length === 0 ? state.lockedPackageIds : found.packageIds;
-  const unlocked = Array.from(new Set([...state.unlockedPackageIds, ...targets]));
-  commitState({ ...state, unlockedPackageIds: unlocked });
 
   const sb = getSupabaseClient();
-  if (sb) {
-    void runSupabaseWrite(
-      "profile:unlock",
-      sb.from("user_profiles").upsert({
-        device_id: getDeviceId(),
-        unlocked_package_ids: unlocked,
-        updated_at: new Date().toISOString(),
-      })
-    );
+  if (!sb) {
+    const found = state.vouchers.find((v) => v.code === code);
+    if (!found) {
+      return { ok: false, message: "Kode akses tidak valid atau tidak ditemukan." };
+    }
+    const targets =
+      found.packageIds.length === 0 ? state.lockedPackageIds : found.packageIds;
+    const unlocked = Array.from(new Set([...state.unlockedPackageIds, ...targets]));
+    commitState({ ...state, unlockedPackageIds: unlocked });
+    return {
+      ok: true,
+      message: `Berhasil! Paket (${found.label}) telah dibuka.`,
+    };
   }
+
+  if (!isAuthenticatedSync()) {
+    return {
+      ok: false,
+      message: "Silakan masuk atau daftar akun terlebih dahulu untuk menukar kode akses.",
+    };
+  }
+
+  const { data, error } = await sb.rpc("redeem_voucher_code", { p_code: code });
+  if (error) {
+    return {
+      ok: false,
+      message: "Gagal memverifikasi kode akses. Pastikan migrasi SQL terbaru sudah dijalankan.",
+    };
+  }
+
+  const payload = data as {
+    ok?: boolean;
+    error?: string;
+    label?: string;
+    unlocked_package_ids?: string[];
+  } | null;
+
+  if (!payload?.ok) {
+    return {
+      ok: false,
+      message: payload?.error || "Kode akses tidak valid atau tidak ditemukan.",
+    };
+  }
+
+  const nextUnlocked = Array.isArray(payload.unlocked_package_ids)
+    ? payload.unlocked_package_ids
+    : state.unlockedPackageIds;
+  commitState({ ...state, unlockedPackageIds: nextUnlocked });
+
+  const { hydrateAllFromSupabase } = await import("@/lib/supabase-sync");
+  await hydrateAllFromSupabase(true);
 
   return {
     ok: true,
-    message: `Berhasil! Paket (${found.label}) telah dibuka.`,
+    message: `Berhasil! Paket (${payload.label || "Akses Paket"}) telah dibuka.`,
   };
 }

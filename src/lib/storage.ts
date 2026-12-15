@@ -8,6 +8,7 @@ import {
   getDeviceId,
   getScopedStorageKey,
   getSupabaseClient,
+  isAuthenticatedSync,
   onOwnerChange,
   runSupabaseWrite,
 } from "@/lib/supabase";
@@ -111,7 +112,7 @@ export function getSessionById(id: string): ExamSession | null {
 
 function syncSessionToSupabase(session: ExamSession, force = false): void {
   const sb = getSupabaseClient();
-  if (!sb || !isBrowser()) return;
+  if (!sb || !isBrowser() || !isAuthenticatedSync()) return;
 
   const signature = `${session.status}|${session.currentIndex}|${Object.keys(session.answers).length}|${session.flaggedIds.length}`;
   const prev = lastSyncMeta.get(session.id);
@@ -155,6 +156,7 @@ export function hydrateSessionsFromRemote(remoteSessions: ExamSession[]): void {
   if (!isBrowser()) return;
   const local = getAllSessions();
   const mergedMap = new Map<string, ExamSession>();
+  const remoteIds = new Set(remoteSessions.map((s) => s.id));
   for (const s of remoteSessions) {
     mergedMap.set(s.id, s);
   }
@@ -166,6 +168,9 @@ export function hydrateSessionsFromRemote(remoteSessions: ExamSession[]): void {
       Object.keys(s.answers).length > Object.keys(existing.answers).length
     ) {
       mergedMap.set(s.id, s);
+      if (isAuthenticatedSync() && (!existing || !remoteIds.has(s.id))) {
+        syncSessionToSupabase(s, true);
+      }
     }
   }
   const sorted = Array.from(mergedMap.values())
@@ -192,7 +197,7 @@ export function deleteSession(id: string): void {
   const sessions = getAllSessions().filter((s) => s.id !== id);
   commitSessions(sessions);
   const sb = getSupabaseClient();
-  if (sb) {
+  if (sb && isAuthenticatedSync()) {
     void runSupabaseWrite(
       "session:delete",
       sb
@@ -208,7 +213,7 @@ export function clearAllSessions(): void {
   if (!isBrowser()) return;
   commitSessions([]);
   const sb = getSupabaseClient();
-  if (sb) {
+  if (sb && isAuthenticatedSync()) {
     void runSupabaseWrite(
       "session:clear",
       sb.from("exam_sessions").delete().eq("device_id", getDeviceId())
@@ -302,7 +307,9 @@ export function createNewSession(params: {
     status: "in_progress",
   };
 
-  saveSession(session);
+  if (session.questionIds.length > 0) {
+    saveSession(session);
+  }
   return session;
 }
 
@@ -312,7 +319,7 @@ export function createWrongReviewSession(params: {
 }): ExamSession {
   const session: ExamSession = {
     id: `cat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    title: `Ulangi Soal Salah — ${params.sourceTitle}`,
+    title: `Ulangi Soal Salah: ${params.sourceTitle}`,
     mode: "practice_topic",
     questionIds: params.wrongQuestionIds,
     durationSeconds: 0,
@@ -324,7 +331,9 @@ export function createWrongReviewSession(params: {
     status: "in_progress",
   };
 
-  saveSession(session);
+  if (session.questionIds.length > 0) {
+    saveSession(session);
+  }
   return session;
 }
 
@@ -343,6 +352,8 @@ export function createBookmarkReviewSession(questionIds: string[]): ExamSession 
     status: "in_progress",
   };
 
-  saveSession(session);
+  if (session.questionIds.length > 0) {
+    saveSession(session);
+  }
   return session;
 }

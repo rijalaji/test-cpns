@@ -5,6 +5,7 @@ import {
   getDeviceId,
   getScopedStorageKey,
   getSupabaseClient,
+  isAuthenticatedSync,
   onOwnerChange,
   runSupabaseWrite,
 } from "@/lib/supabase";
@@ -72,8 +73,24 @@ function commitBookmarks(next: string[]): void {
 
 export function hydrateBookmarksFromRemote(remoteIds: string[]): void {
   if (!isBrowser()) return;
-  const merged = Array.from(new Set([...remoteIds, ...getBookmarkedIds()]));
+  const localIds = getBookmarkedIds();
+  const merged = Array.from(new Set([...remoteIds, ...localIds]));
   commitBookmarks(merged);
+
+  const sb = getSupabaseClient();
+  if (sb && isAuthenticatedSync()) {
+    const remoteSet = new Set(remoteIds);
+    const localOnly = localIds.filter((id) => !remoteSet.has(id));
+    if (localOnly.length > 0) {
+      const deviceId = getDeviceId();
+      void runSupabaseWrite(
+        "bookmark:upsert",
+        sb.from("user_bookmarks").upsert(
+          localOnly.map((questionId) => ({ device_id: deviceId, question_id: questionId }))
+        )
+      );
+    }
+  }
 }
 
 export function toggleBookmark(questionId: string): boolean {
@@ -85,7 +102,7 @@ export function toggleBookmark(questionId: string): boolean {
   commitBookmarks(next);
 
   const sb = getSupabaseClient();
-  if (sb) {
+  if (sb && isAuthenticatedSync()) {
     const deviceId = getDeviceId();
     if (exists) {
       void runSupabaseWrite(
@@ -112,7 +129,7 @@ export function toggleBookmark(questionId: string): boolean {
 export function clearBookmarks(): void {
   commitBookmarks([]);
   const sb = getSupabaseClient();
-  if (sb) {
+  if (sb && isAuthenticatedSync()) {
     void runSupabaseWrite(
       "bookmark:clear",
       sb.from("user_bookmarks").delete().eq("device_id", getDeviceId())

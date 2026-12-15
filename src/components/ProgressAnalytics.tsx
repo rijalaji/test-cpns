@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Highcharts from "highcharts";
 import { Typography, Row, Col, Card, Progress, Tag, Button, Empty, Space, Spin } from "antd";
 import { PlayCircleOutlined, WarningOutlined, CheckCircleOutlined } from "@ant-design/icons";
-import { OFFICIAL_SKD_CONFIG, SUBTEST_COLORS } from "@/lib/scoring";
+import { OFFICIAL_SKD_CONFIG, SUBTEST_COLORS, SUBTEST_HEX } from "@/lib/scoring";
 import { useThemeMode } from "@/lib/theme-store";
 import { ExamEvaluation, Subtest } from "@/types/exam";
 
@@ -108,16 +108,16 @@ export function ProgressAnalytics({
         categories: fullTryouts.map(
           (ev, idx) => `#${idx + 1} · ${ev.title.replace("Simulasi Tryout SKD CAT ", "")}`
         ),
-        lineColor: isDark ? "#334155" : "#e2e8f0",
+        lineColor: isDark ? "#332d27" : "#dbd8cd",
         tickLength: 0,
         crosshair: {
           width: 1,
-          color: isDark ? "#475569" : "#cbd5e1",
+          color: isDark ? "#57534e" : "#9c9787",
           dashStyle: "ShortDot",
         },
         labels: {
           style: {
-            color: isDark ? "#cbd5e1" : "#475569",
+            color: isDark ? "#c4bdb2" : "#57534e",
             fontSize: "11.5px",
             fontWeight: "500",
           },
@@ -130,21 +130,21 @@ export function ProgressAnalytics({
         min: 0,
         max: 550,
         tickPositions: [0, 150, 311, 425, 550],
-        gridLineColor: isDark ? "#303030" : "#f1f5f9",
+        gridLineColor: isDark ? "#28231e" : "#eae4d8",
         labels: {
-          style: { color: isDark ? "#94a3b8" : "#64748b", fontSize: "11.5px" },
+          style: { color: isDark ? "#938b7f" : "#78716c", fontSize: "11.5px" },
         },
         plotBands: [
           {
             from: totalPgLine,
             to: 550,
-            color: isDark ? "rgba(16, 185, 129, 0.08)" : "rgba(16, 185, 129, 0.045)",
+            color: isDark ? "rgba(47, 94, 65, 0.14)" : "rgba(47, 94, 65, 0.05)",
           },
         ],
         plotLines: [
           {
             value: totalPgLine,
-            color: isDark ? "#34d399" : "#047857",
+            color: isDark ? "#6ee7b7" : "#2f5e41",
             dashStyle: "Dash",
             width: 1.5,
             zIndex: 4,
@@ -154,7 +154,7 @@ export function ProgressAnalytics({
               x: -6,
               y: -6,
               style: {
-                color: isDark ? "#34d399" : "#047857",
+                color: isDark ? "#6ee7b7" : "#2f5e41",
                 fontSize: "11px",
                 fontWeight: "600",
               },
@@ -167,31 +167,31 @@ export function ProgressAnalytics({
         verticalAlign: "bottom",
         itemDistance: 20,
         itemStyle: {
-          color: isDark ? "#e2e8f0" : "#334155",
+          color: isDark ? "#c4bdb2" : "#57534e",
           fontSize: "12px",
           fontWeight: "600",
         },
         itemHoverStyle: {
-          color: isDark ? "#ffffff" : "#0f172a",
+          color: isDark ? "#f5f1e8" : "#1c1917",
         },
         itemHiddenStyle: {
-          color: isDark ? "#a1a1aa" : "#94a3b8",
+          color: isDark ? "#78716c" : "#a8a29e",
         },
       },
       tooltip: {
         shared: true,
         useHTML: true,
-        backgroundColor: isDark ? "#262626" : "#ffffff",
-        borderColor: isDark ? "#424242" : "#cbd5e1",
+        backgroundColor: isDark ? "#24201c" : "#ffffff",
+        borderColor: isDark ? "#332d27" : "#dbd8cd",
         borderRadius: 10,
         padding: 12,
         shadow: {
-          color: "rgba(15, 23, 42, 0.16)",
+          color: "rgba(28, 25, 23, 0.16)",
           offsetX: 0,
           offsetY: 4,
           width: 12,
         },
-        style: { color: isDark ? "#f1f5f9" : "#0f172a", fontSize: "12.5px" },
+        style: { color: isDark ? "#f5f1e8" : "#1c1917", fontSize: "12.5px" },
       },
       plotOptions: {
         areaspline: {
@@ -200,19 +200,19 @@ export function ProgressAnalytics({
             linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
             stops: isDark
               ? [
-                  [0, "rgba(96, 165, 250, 0.25)"],
-                  [1, "rgba(96, 165, 250, 0.02)"],
+                  [0, "rgba(237, 115, 46, 0.25)"],
+                  [1, "rgba(237, 115, 46, 0.02)"],
                 ]
               : [
-                  [0, "rgba(27, 63, 104, 0.16)"],
-                  [1, "rgba(27, 63, 104, 0.01)"],
+                  [0, "rgba(198, 82, 5, 0.16)"],
+                  [1, "rgba(198, 82, 5, 0.01)"],
                 ],
           },
           marker: {
             enabled: true,
             radius: 4.5,
             lineWidth: 2,
-            lineColor: isDark ? "#1d1d1d" : "#ffffff",
+            lineColor: isDark ? "#1b1815" : "#ffffff",
           },
         },
         line: {
@@ -222,7 +222,7 @@ export function ProgressAnalytics({
             enabled: true,
             radius: 3.5,
             lineWidth: 1.5,
-            lineColor: isDark ? "#1d1d1d" : "#ffffff",
+            lineColor: isDark ? "#1b1815" : "#ffffff",
           },
         },
       },
@@ -230,16 +230,16 @@ export function ProgressAnalytics({
         {
           type: "areaspline",
           name: "Total SKD (550)",
-          color: isDark ? "#60a5fa" : "#1b3f68",
+          color: isDark ? "#ed732e" : "#c65205",
           dataLabels: {
             enabled: true,
             format: "{y}",
             y: -8,
             style: {
-              color: isDark ? "#f8fafc" : "#0f172a",
+              color: isDark ? "#f5f1e8" : "#1c1917",
               fontSize: "11.5px",
               fontWeight: "700",
-              textOutline: isDark ? "2px #1d1d1d" : "2px #ffffff",
+              textOutline: isDark ? "2px #1b1815" : "2px #ffffff",
             },
           },
           data: fullTryouts.map((ev) => ev.totalScore),
@@ -247,21 +247,21 @@ export function ProgressAnalytics({
         {
           type: "line",
           name: "TWK",
-          color: SUBTEST_COLORS.TWK,
+          color: isDark ? SUBTEST_HEX.TWK.dark : SUBTEST_HEX.TWK.light,
           visible: false,
           data: fullTryouts.map((ev) => ev.subtestScores.TWK.score),
         },
         {
           type: "line",
           name: "TIU",
-          color: SUBTEST_COLORS.TIU,
+          color: isDark ? SUBTEST_HEX.TIU.dark : SUBTEST_HEX.TIU.light,
           visible: false,
           data: fullTryouts.map((ev) => ev.subtestScores.TIU.score),
         },
         {
           type: "line",
           name: "TKP",
-          color: SUBTEST_COLORS.TKP,
+          color: isDark ? SUBTEST_HEX.TKP.dark : SUBTEST_HEX.TKP.light,
           visible: false,
           data: fullTryouts.map((ev) => ev.subtestScores.TKP.score),
         },
@@ -282,21 +282,21 @@ export function ProgressAnalytics({
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       {/* Tren Skor Tryout SKD (Highcharts Line Chart) */}
       <Card
-        style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
+        style={{ borderRadius: 16, borderColor: "var(--app-border)", overflow: "hidden" }}
         styles={{
           header: {
             padding: "14px 20px",
-            background: "#f8fafc",
-            borderBottom: "1px solid #e2e8f0",
+            background: "var(--app-subtle)",
+            borderBottom: "1px solid var(--app-border)",
           },
           body: { padding: "18px 20px" },
         }}
         title={
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+            <Text strong style={{ fontSize: 15, color: "var(--app-text)" }}>
               Grafik Tren Skor Tryout SKD (Skala 550)
             </Text>
-            <Tag color="blue" style={{ margin: 0, fontWeight: 600 }}>
+            <Tag color="orange" style={{ margin: 0, fontWeight: 600 }}>
               {fullTryouts.length} tryout
             </Tag>
           </div>
@@ -326,7 +326,7 @@ export function ProgressAnalytics({
             return (
               <Col xs={24} md={8} key={item.key}>
                 <Card
-                  style={{ borderRadius: 14, borderColor: "#e2e8f0" }}
+                  style={{ borderRadius: 16, borderColor: "var(--app-border)" }}
                   styles={{ body: { padding: "16px 18px" } }}
                 >
                   <div
@@ -345,7 +345,7 @@ export function ProgressAnalytics({
                       style={{
                         fontSize: 12,
                         fontWeight: 600,
-                        color: passed ? "#047857" : "#b45309",
+                        color: passed ? "#2f5e41" : "#b45309",
                       }}
                     >
                       {passed ? "Di atas PG" : `Kurang ${item.pg - avg} poin`}
@@ -358,7 +358,7 @@ export function ProgressAnalytics({
                     percent={Math.round((avg / item.max) * 100)}
                     showInfo={false}
                     size="small"
-                    strokeColor={passed ? "#16a34a" : "#d97706"}
+                    strokeColor={passed ? "#2f5e41" : "#d97706"}
                   />
                   <Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
                     Passing Grade resmi: {item.pg}
@@ -372,18 +372,18 @@ export function ProgressAnalytics({
 
       {/* Analitik Kelemahan Per Topik */}
       <Card
-        style={{ borderRadius: 14, borderColor: "#e2e8f0", overflow: "hidden" }}
+        style={{ borderRadius: 16, borderColor: "var(--app-border)", overflow: "hidden" }}
         styles={{
           header: {
             padding: "14px 20px",
-            background: "#f8fafc",
-            borderBottom: "1px solid #e2e8f0",
+            background: "var(--app-subtle)",
+            borderBottom: "1px solid var(--app-border)",
           },
           body: { padding: 0 },
         }}
         title={
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+            <Text strong style={{ fontSize: 15, color: "var(--app-text)" }}>
               Analitik Kelemahan Per Topik (Diurutkan dari Akurasi Terendah)
             </Text>
             <Tag style={{ margin: 0, fontWeight: 600 }}>
@@ -395,13 +395,13 @@ export function ProgressAnalytics({
         <div>
           {topicWeaknesses.map((item, idx) => {
             const isWeak = item.accuracy < 70;
-            const barColor = item.accuracy < 60 ? "#dc2626" : isWeak ? "#d97706" : "#047857";
+            const barColor = item.accuracy < 60 ? "#dc2626" : isWeak ? "#d97706" : "#2f5e41";
             return (
               <div
                 key={`${item.subtest}-${item.topic}`}
                 className="analytics-weakness-row"
                 style={{
-                  borderTop: idx === 0 ? "none" : "1px solid #f1f5f9",
+                  borderTop: idx === 0 ? "none" : "1px solid var(--app-border-subtle)",
                 }}
               >
                 <div style={{ minWidth: 0 }}>
@@ -409,7 +409,7 @@ export function ProgressAnalytics({
                     <Tag color={SUBTEST_COLORS[item.subtest]} style={{ margin: 0, fontWeight: 600 }}>
                       {item.subtest}
                     </Tag>
-                    <Text strong style={{ fontSize: 14, color: "#0f172a" }}>
+                    <Text strong style={{ fontSize: 14, color: "var(--app-text)" }}>
                       {item.topic}
                     </Text>
                     {isWeak ? (
@@ -420,9 +420,9 @@ export function ProgressAnalytics({
                       <Tag
                         icon={<CheckCircleOutlined />}
                         style={{
-                          backgroundColor: "#ecfdf5",
-                          borderColor: "#a7f3d0",
-                          color: "#047857",
+                          backgroundColor: "var(--app-success-bg)",
+                          borderColor: "var(--app-success-border)",
+                          color: "#2f5e41",
                           margin: 0,
                         }}
                       >
@@ -438,7 +438,7 @@ export function ProgressAnalytics({
                     size="small"
                     showInfo={false}
                     strokeColor={barColor}
-                    railColor="#e2e8f0"
+                    railColor="var(--app-border)"
                     style={{ flex: 1, margin: 0 }}
                   />
                   <Text
@@ -464,13 +464,13 @@ export function ProgressAnalytics({
                     icon={<PlayCircleOutlined />}
                     onClick={() => onPracticeTopic(item.topic)}
                     style={{
-                      borderRadius: 8,
+                      borderRadius: 999,
                       height: 32,
                       paddingInline: 14,
                       fontWeight: 600,
-                      borderColor: "#cbd5e1",
-                      color: "#1b3f68",
-                      background: "#f8fafc",
+                      borderColor: "var(--app-border)",
+                      color: "var(--app-text)",
+                      background: "var(--app-subtle)",
                     }}
                   >
                     Latih

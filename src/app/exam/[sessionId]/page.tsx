@@ -46,6 +46,7 @@ import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import { useManagedPackages } from "@/lib/package-store";
 import { SUBTEST_COLORS, formatTime } from "@/lib/scoring";
+import { sanitizeSvg } from "@/lib/sanitize-svg";
 import { deleteSession, getSessionById, saveSession } from "@/lib/storage";
 import { useSession } from "@/lib/use-sessions";
 import { ExamSession, OptionLabel, Question, Subtest } from "@/types/exam";
@@ -73,15 +74,16 @@ export default function ExamPage() {
   const [scratchNotes, setScratchNotes] = useState("");
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
 
+  const activeStatus = session?.status;
   useEffect(() => {
-    if (!session || session.status !== "in_progress") return;
+    if (activeStatus !== "in_progress") return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [session]);
+  }, [activeStatus]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -195,17 +197,6 @@ export default function ExamPage() {
     [sessionId]
   );
 
-  // Warn before accidental tab close/refresh during active timed CAT simulation
-  useEffect(() => {
-    if (!isTimedActive || session?.mode !== "tryout_cat") return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [isTimedActive, session?.mode]);
-
-  // Keyboard shortcuts for CAT-like desktop speed: A-E / 1-5, ArrowLeft/Right, Enter, Backspace, R
   useEffect(() => {
     if (!session || session.status === "completed" || sessionQuestions.length === 0) {
       return;
@@ -213,6 +204,9 @@ export default function ExamPage() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (leaveModalOpen || scratchOpen || drawerOpen || document.querySelector(".ant-modal-wrap")) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -298,7 +292,7 @@ export default function ExamPage() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [session, sessionQuestions, updateAndSave]);
+  }, [session, sessionQuestions, updateAndSave, leaveModalOpen, scratchOpen, drawerOpen]);
 
   if (loading) {
     return (
@@ -427,7 +421,7 @@ export default function ExamPage() {
       okText: "Ya, Selesai & Lihat Nilai",
       cancelText: "Lanjut Mengerjakan",
       okType: "primary",
-      onOk: () => finishExam(session),
+      onOk: () => finishExam(getSessionById(sessionId) ?? session),
     });
   };
 
@@ -459,7 +453,7 @@ export default function ExamPage() {
               gap: 6,
               marginBottom: 10,
               paddingBottom: 10,
-              borderBottom: "1px solid #f1f5f9",
+              borderBottom: "1px solid var(--app-border-subtle)",
             }}
           >
             {subtestSections.map((sec) => {
@@ -474,9 +468,9 @@ export default function ExamPage() {
                   }}
                   className="tabular-nums"
                   style={{
-                    border: isActiveSubtest ? "1px solid #1b3f68" : "1px solid #dbe2ea",
-                    backgroundColor: isActiveSubtest ? "#eaf1f8" : "#f8fafc",
-                    color: isActiveSubtest ? "#1b3f68" : "#334155",
+                    border: isActiveSubtest ? "1px solid var(--app-accent)" : "1px solid var(--app-border)",
+                    backgroundColor: isActiveSubtest ? "var(--app-info-bg)" : "var(--app-subtle)",
+                    color: isActiveSubtest ? "var(--app-accent)" : "var(--app-text-secondary)",
                     borderRadius: 8,
                     padding: "4px 8px",
                     fontSize: 11.5,
@@ -500,7 +494,7 @@ export default function ExamPage() {
         >
           <Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
             Terjawab:{" "}
-            <Text strong style={{ color: "#047857" }}>
+            <Text strong style={{ color: "#2f5e41" }}>
               {answeredCount}
             </Text>{" "}
             / {sessionQuestions.length}
@@ -524,9 +518,9 @@ export default function ExamPage() {
                 onClick={() => setNavFilter(opt.key)}
                 className="tabular-nums"
                 style={{
-                  border: active ? "1px solid #1b3f68" : "1px solid #cbd5e1",
-                  backgroundColor: active ? "#1b3f68" : "#ffffff",
-                  color: active ? "#ffffff" : "#334155",
+                  border: active ? "1px solid var(--app-text)" : "1px solid var(--app-border)",
+                  backgroundColor: active ? "var(--app-text)" : "var(--app-surface)",
+                  color: active ? "var(--app-bg)" : "var(--app-text-secondary)",
                   borderRadius: 999,
                   padding: "4px 10px",
                   fontSize: 12,
@@ -604,7 +598,7 @@ export default function ExamPage() {
                         alignItems: "center",
                         justifyContent: "space-between",
                         padding: "4px 2px 6px",
-                        borderBottom: "1px solid #f1f5f9",
+                        borderBottom: "1px solid var(--app-border-subtle)",
                         marginBottom: 8,
                       }}
                     >
@@ -635,22 +629,22 @@ export default function ExamPage() {
                         const isQAnswered = Boolean(session.answers[q.id]);
                         const isQFlagged = session.flaggedIds.includes(q.id);
 
-                        let bg = "#ffffff";
-                        let borderColor = "#cbd5e1";
-                        let color = "#0f172a";
+                        let bg = "var(--app-surface)";
+                        let borderColor = "var(--app-border)";
+                        let color = "var(--app-text)";
 
                         if (isQFlagged) {
                           bg = "#fef3c7";
                           borderColor = "#f59e0b";
                           color = "#92400e";
                         } else if (isQAnswered) {
-                          bg = "#ecfdf5";
-                          borderColor = "#6ee7b7";
-                          color = "#047857";
+                          bg = "var(--app-success-bg)";
+                          borderColor = "var(--app-success-border)";
+                          color = "#2f5e41";
                         }
 
                         if (isCurrent) {
-                          borderColor = "#1b3f68";
+                          borderColor = "var(--app-accent)";
                         }
 
                         return (
@@ -689,14 +683,14 @@ export default function ExamPage() {
     ? { backgroundColor: "#fee2e2", borderColor: "#ef4444", color: "#991b1b" }
     : isWarningTime
     ? { backgroundColor: "#fef3c7", borderColor: "#f59e0b", color: "#92400e" }
-    : { backgroundColor: "#eff6ff", borderColor: "#bfdbfe", color: "#1e40af" };
+    : { backgroundColor: "var(--app-info-bg)", borderColor: "var(--app-info-border)", color: "var(--app-accent)" };
 
   return (
-    <Layout style={{ minHeight: "100dvh", background: "#f1f5f9" }}>
+    <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)" }}>
       <Header
         style={{
-          background: "#fff",
-          borderBottom: "1px solid #dbe2ea",
+          background: "var(--app-surface)",
+          borderBottom: "1px solid var(--app-border)",
           padding: "10px 20px",
           height: "auto",
           minHeight: 60,
@@ -731,7 +725,7 @@ export default function ExamPage() {
               aria-label="Kembali ke Beranda"
               title="Kembali ke Beranda"
             />
-            <Text strong ellipsis style={{ lineHeight: 1.4, color: "#0f172a" }}>
+            <Text strong ellipsis style={{ lineHeight: 1.4, color: "var(--app-text)" }}>
               {session.title}
             </Text>
           </div>
@@ -834,7 +828,7 @@ export default function ExamPage() {
             bottom: 0,
             height: 3,
             width: `${progressPercent}%`,
-            backgroundColor: "#1b3f68",
+            backgroundColor: "var(--app-accent)",
             transition: "width 0.2s ease",
           }}
         />
@@ -860,7 +854,7 @@ export default function ExamPage() {
                     gap: 8,
                     marginBottom: 16,
                     paddingBottom: 12,
-                    borderBottom: "1px solid #e2e8f0",
+                    borderBottom: "1px solid var(--app-border)",
                   }}
                 >
                   <Space wrap>
@@ -954,7 +948,7 @@ export default function ExamPage() {
                     fontSize: largeText ? 18 : 16,
                     lineHeight: 1.7,
                     marginBottom: 20,
-                    color: "#0f172a",
+                    color: "var(--app-text)",
                   }}
                 >
                   {currentQuestion.prompt}
@@ -988,7 +982,7 @@ export default function ExamPage() {
                                   justifyContent: "center",
                                   alignItems: "center",
                                 }}
-                                dangerouslySetInnerHTML={{ __html: opt.svg }}
+                                dangerouslySetInnerHTML={{ __html: sanitizeSvg(opt.svg) }}
                               />
                             )}
                             <span
@@ -1005,7 +999,7 @@ export default function ExamPage() {
                                 style={{
                                   position: "absolute",
                                   left: "calc(100% + 6px)",
-                                  color: "#1b3f68",
+                                  color: "var(--app-accent)",
                                   fontSize: 13,
                                   opacity: isSelected ? 1 : 0,
                                 }}
@@ -1042,7 +1036,7 @@ export default function ExamPage() {
                                 style={{
                                   fontSize: largeText ? 16.5 : 15,
                                   lineHeight: 1.55,
-                                  color: "#0f172a",
+                                  color: "var(--app-text)",
                                 }}
                               >
                                 {opt.text}
@@ -1051,7 +1045,7 @@ export default function ExamPage() {
                             <CheckOutlined
                               aria-hidden="true"
                               style={{
-                                color: "#1b3f68",
+                                color: "var(--app-accent)",
                                 fontSize: 14,
                                 flexShrink: 0,
                                 opacity: isSelected ? 1 : 0,
@@ -1074,7 +1068,7 @@ export default function ExamPage() {
                     gap: 12,
                     marginTop: 20,
                     paddingTop: 16,
-                    borderTop: "1px solid #e2e8f0",
+                    borderTop: "1px solid var(--app-border)",
                   }}
                 >
                   <Button
@@ -1269,8 +1263,8 @@ export default function ExamPage() {
                 width: 32,
                 height: 32,
                 borderRadius: 9,
-                background: "#eff6ff",
-                color: "#1b3f68",
+                background: "var(--app-info-bg)",
+                color: "var(--app-accent)",
                 display: "inline-grid",
                 placeItems: "center",
                 fontSize: 15,
@@ -1278,7 +1272,7 @@ export default function ExamPage() {
             >
               <HomeOutlined />
             </span>
-            <span style={{ fontWeight: 700, fontSize: 16, color: "#0f172a" }}>
+            <span style={{ fontWeight: 700, fontSize: 16, color: "var(--app-text)" }}>
               Keluar dari Sesi Ujian?
             </span>
           </Space>
@@ -1350,8 +1344,8 @@ export default function ExamPage() {
                 style={{
                   padding: "14px 16px",
                   borderRadius: 12,
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  background: "var(--app-subtle)",
+                  border: "1px solid var(--app-border)",
                 }}
               >
                 <div
@@ -1363,11 +1357,11 @@ export default function ExamPage() {
                     gap: 8,
                   }}
                 >
-                  <Text strong style={{ color: "#0f172a", fontSize: 13.5 }} className="tabular-nums">
+                  <Text strong style={{ color: "var(--app-text)", fontSize: 13.5 }} className="tabular-nums">
                     {answeredCount} dari {totalCount} soal terjawab
                   </Text>
                   {session.durationSeconds > 0 && (
-                    <Tag color="blue" className="tabular-nums" style={{ margin: 0 }}>
+                    <Tag color="orange" className="tabular-nums" style={{ margin: 0 }}>
                       Sisa {formatTime(session.remainingSeconds)}
                     </Tag>
                   )}
@@ -1376,7 +1370,7 @@ export default function ExamPage() {
                   percent={pct}
                   showInfo={false}
                   size="small"
-                  strokeColor="#1b3f68"
+                  strokeColor="var(--app-accent)"
                 />
               </div>
 

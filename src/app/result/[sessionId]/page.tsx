@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
+  App,
   Layout,
   Typography,
   Card,
@@ -35,9 +36,11 @@ import {
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
 import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import { TopicVideoEmbed } from "@/components/TopicVideoEmbed";
+import { isPackageLockedForUser, useAccessState } from "@/lib/access-store";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
 import { useManagedPackages } from "@/lib/package-store";
 import { useUserProfile } from "@/lib/profile-store";
+import { sanitizeSvg } from "@/lib/sanitize-svg";
 import { findVideosForTopic, useTopicVideos } from "@/lib/topic-video-store";
 import {
   buildSimulatedLeaderboard,
@@ -58,10 +61,12 @@ const REVIEW_PAGE_SIZE = 10;
 export default function ResultPage() {
   const params = useParams<{ sessionId: string }>();
   const router = useRouter();
+  const { message } = App.useApp();
   const sessionId = params.sessionId;
 
   const { session, loading } = useSession(sessionId);
   const managedPackages = useManagedPackages();
+  const accessState = useAccessState();
   const bookmarkedIds = useBookmarkedIds();
   const profile = useUserProfile();
   const topicVideos = useTopicVideos();
@@ -122,17 +127,39 @@ export default function ResultPage() {
 
   const handlePracticeTopic = (topic: string) => {
     if (!session) return;
+    const candidatePkg =
+      (session.packageId && !isPackageLockedForUser(accessState, session.packageId)
+        ? managedPackages.find((p) => p.id === session.packageId && p.questions.some((q) => q.topic === topic))
+        : undefined) ??
+      managedPackages.find(
+        (p) =>
+          p.enabled &&
+          !isPackageLockedForUser(accessState, p.id) &&
+          p.questions.some((q) => q.topic === topic)
+      );
+    if (!candidatePkg) {
+      message.warning(`Tidak ada paket soal terbuka yang memuat topik "${topic}".`);
+      return;
+    }
     const next = createNewSession({
       mode: "practice_topic",
-      packageId: session.packageId,
+      packageId: candidatePkg.id,
       topicFilter: topic,
       timed: false,
     });
+    if (next.questionIds.length === 0) {
+      message.warning(`Belum ada soal untuk topik "${topic}".`);
+      return;
+    }
     router.push(`/exam/${next.id}`);
   };
 
   const handleRetry = () => {
     if (!session) return;
+    if (session.packageId && isPackageLockedForUser(accessState, session.packageId)) {
+      message.warning("Paket soal ini terkunci untuk akun Anda.");
+      return;
+    }
     const next = createNewSession({
       mode: session.mode,
       packageId: session.packageId,
@@ -140,6 +167,10 @@ export default function ResultPage() {
       topicFilter: session.topicFilter,
       timed: session.durationSeconds > 0,
     });
+    if (next.questionIds.length === 0) {
+      message.warning("Soal sesi tidak tersedia.");
+      return;
+    }
     router.push(`/exam/${next.id}`);
   };
 
@@ -161,6 +192,26 @@ export default function ResultPage() {
             <Button type="primary" onClick={() => router.push("/")}>
               Kembali ke Beranda
             </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (session.status !== "completed") {
+    return (
+      <div style={{ padding: 32 }}>
+        <Result
+          status="info"
+          title="Sesi Ujian Belum Diselesaikan"
+          subTitle="Selesaikan sesi ini terlebih dahulu untuk melihat evaluasi skor dan pembahasan."
+          extra={
+            <Space>
+              <Button onClick={() => router.push("/")}>Kembali ke Beranda</Button>
+              <Button type="primary" onClick={() => router.push(`/exam/${session.id}`)}>
+                Lanjutkan Ujian
+              </Button>
+            </Space>
           }
         />
       </div>
@@ -195,12 +246,12 @@ export default function ResultPage() {
       : 0;
 
   return (
-    <Layout style={{ minHeight: "100dvh", background: "#f1f5f9" }}>
+    <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)" }}>
       <Header
         className="no-print"
         style={{
-          background: "#ffffff",
-          borderBottom: "1px solid #dbe2ea",
+          background: "var(--app-surface)",
+          borderBottom: "1px solid var(--app-border)",
           padding: "10px 20px",
           height: "auto",
           minHeight: 60,
@@ -228,7 +279,7 @@ export default function ResultPage() {
             <Button icon={<HomeOutlined />} onClick={() => router.push("/")}>
               Beranda
             </Button>
-            <Title level={5} style={{ margin: 0, color: "#0f172a" }}>
+            <Title level={5} style={{ margin: 0, color: "var(--app-text)" }}>
               Hasil &amp; Pembahasan
             </Title>
           </Space>
@@ -239,9 +290,9 @@ export default function ResultPage() {
             </Button>
             <Button
               type="primary"
+              className="btn-primary-gradient"
               icon={<RedoOutlined />}
               onClick={handleRetry}
-              style={{ background: "#1b3f68", borderColor: "#1b3f68" }}
             >
               Ulangi Sesi
             </Button>
@@ -274,9 +325,9 @@ export default function ResultPage() {
                     {/* Level 1: Executive Decision Hero */}
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #dbe2ea",
-                      borderRadius: 16,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 18,
                       padding: 24,
                       display: "flex",
                       flexWrap: "wrap",
@@ -297,9 +348,9 @@ export default function ResultPage() {
                         style={
                           evaluation.passedAllPassingGrades
                             ? {
-                                backgroundColor: "#ecfdf5",
-                                borderColor: "#a7f3d0",
-                                color: "#047857",
+                                backgroundColor: "var(--app-success-bg)",
+                                borderColor: "var(--app-success-border)",
+                                color: "#2f5e41",
                                 borderRadius: 999,
                                 fontWeight: 600,
                                 padding: "3px 12px",
@@ -325,12 +376,13 @@ export default function ResultPage() {
 
                       <Title
                         level={2}
+                        className="app-serif-heading"
                         style={{
                           margin: "0 0 6px",
-                          fontSize: 24,
-                          lineHeight: 1.25,
-                          color: "#0f172a",
-                          letterSpacing: "-0.02em",
+                          fontSize: 27,
+                          lineHeight: 1.2,
+                          color: "var(--app-text)",
+                          letterSpacing: "-0.025em",
                         }}
                       >
                         {evaluation.title}
@@ -338,7 +390,7 @@ export default function ResultPage() {
 
                       <Text
                         className="tabular-nums"
-                        style={{ color: "#475569", fontSize: 13.5, display: "block" }}
+                        style={{ color: "var(--app-text-secondary)", fontSize: 13.5, display: "block" }}
                       >
                         Durasi {formatTime(evaluation.durationUsedSeconds)} · Selesai{" "}
                         {new Date(evaluation.completedAt).toLocaleString("id-ID")}
@@ -347,14 +399,11 @@ export default function ResultPage() {
                       <Space wrap size={10} style={{ marginTop: 18 }}>
                         <Button
                           type="primary"
+                          className="btn-primary-gradient"
                           icon={<FileSearchOutlined />}
                           onClick={() => setActiveTab("review")}
                           style={{
-                            background: "#1b3f68",
-                            borderColor: "#1b3f68",
-                            borderRadius: 10,
                             height: 38,
-                            fontWeight: 600,
                           }}
                         >
                           Buka Review &amp; Pembahasan ({sessionQuestions.length})
@@ -364,11 +413,12 @@ export default function ResultPage() {
                             icon={<PlayCircleOutlined />}
                             onClick={handleRetryWrong}
                             style={{
-                              borderRadius: 10,
+                              borderRadius: 999,
                               height: 38,
                               fontWeight: 600,
-                              borderColor: "#1b3f68",
-                              color: "#1b3f68",
+                              borderColor: "var(--app-border)",
+                              color: "var(--app-text)",
+                              background: "var(--app-subtle)",
                             }}
                           >
                             Latih Soal Salah ({wrongQuestionIds.length})
@@ -379,9 +429,9 @@ export default function ResultPage() {
 
                     <div
                       style={{
-                        background: "#f8fafc",
-                        border: "1px solid #dbe2ea",
-                        borderRadius: 14,
+                        background: "var(--app-subtle)",
+                        border: "1px solid var(--app-border)",
+                        borderRadius: 16,
                         padding: "18px 22px",
                         minWidth: 230,
                         display: "flex",
@@ -394,11 +444,11 @@ export default function ResultPage() {
                         percent={totalPct}
                         size={74}
                         strokeWidth={8}
-                        strokeColor={evaluation.passedAllPassingGrades ? "#047857" : "#1b3f68"}
+                        strokeColor={evaluation.passedAllPassingGrades ? "#2f5e41" : "var(--app-accent)"}
                         format={(p) => (
                           <span
                             className="tabular-nums"
-                            style={{ fontSize: 15, fontWeight: 700, color: "#0f172a" }}
+                            style={{ fontSize: 15, fontWeight: 700, color: "var(--app-text)" }}
                           >
                             {p}%
                           </span>
@@ -408,7 +458,7 @@ export default function ResultPage() {
                         <Text
                           style={{
                             fontSize: 12,
-                            color: "#475569",
+                            color: "var(--app-text-secondary)",
                             display: "block",
                             marginBottom: 2,
                           }}
@@ -420,17 +470,17 @@ export default function ResultPage() {
                             style={{
                               fontSize: 32,
                               fontWeight: 700,
-                              color: "#0f172a",
+                              color: "var(--app-text)",
                               letterSpacing: "-0.02em",
                             }}
                           >
                             {evaluation.totalScore}
                           </span>
-                          <span style={{ fontSize: 14, color: "#64748b", marginLeft: 4 }}>
+                          <span style={{ fontSize: 14, color: "var(--app-text-secondary)", marginLeft: 4 }}>
                             / {evaluation.maxTotalScore}
                           </span>
                         </div>
-                        <Text style={{ fontSize: 11.5, color: "#64748b", display: "block", marginTop: 4 }}>
+                        <Text style={{ fontSize: 11.5, color: "var(--app-text-secondary)", display: "block", marginTop: 4 }}>
                           <TrophyOutlined style={{ marginRight: 4, color: "#d97706" }} />
                           Acuan PG: 65 / 80 / 166
                         </Text>
@@ -455,9 +505,9 @@ export default function ResultPage() {
                         <div
                           key={subtest}
                           style={{
-                            background: "#ffffff",
-                            border: "1px solid #dbe2ea",
-                            borderRadius: 14,
+                            background: "var(--app-surface)",
+                            border: "1px solid var(--app-border)",
+                            borderRadius: 16,
                             padding: "16px 18px",
                           }}
                         >
@@ -477,18 +527,18 @@ export default function ResultPage() {
                               style={
                                 item.passed
                                   ? {
-                                      backgroundColor: "#ecfdf5",
-                                      borderColor: "#a7f3d0",
-                                      color: "#047857",
+                                      backgroundColor: "var(--app-success-bg)",
+                                      borderColor: "var(--app-success-border)",
+                                      color: "#2f5e41",
                                       borderRadius: 999,
                                       fontWeight: 600,
                                       paddingInline: 10,
                                       margin: 0,
                                     }
                                   : {
-                                      backgroundColor: "#fef2f2",
-                                      borderColor: "#fecaca",
-                                      color: "#b91c1c",
+                                      backgroundColor: "var(--app-danger-bg)",
+                                      borderColor: "var(--app-danger-border)",
+                                      color: "var(--app-danger)",
                                       borderRadius: 999,
                                       fontWeight: 600,
                                       paddingInline: 10,
@@ -506,17 +556,17 @@ export default function ResultPage() {
                             className="tabular-nums"
                             style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 8 }}
                           >
-                            <span style={{ fontSize: 26, fontWeight: 700, color: "#0f172a" }}>
+                            <span style={{ fontSize: 26, fontWeight: 700, color: "var(--app-text)" }}>
                               {item.score}
                             </span>
-                            <span style={{ fontSize: 13, color: "#64748b" }}>/ {item.maxScore}</span>
+                            <span style={{ fontSize: 13, color: "var(--app-text-secondary)" }}>/ {item.maxScore}</span>
                           </div>
 
                           <Progress
                             percent={pct}
                             showInfo={false}
-                            strokeColor={item.passed ? "#047857" : "#dc2626"}
-                            railColor="#e2e8f0"
+                            strokeColor={item.passed ? "#2f5e41" : "#dc2626"}
+                            railColor="var(--app-border)"
                             size="small"
                             style={{ marginBottom: 10 }}
                           />
@@ -527,15 +577,15 @@ export default function ResultPage() {
                               display: "flex",
                               justifyContent: "space-between",
                               fontSize: 12.5,
-                              color: "#475569",
+                              color: "var(--app-text-secondary)",
                             }}
                           >
                             <span>
-                              Target PG: <strong style={{ color: "#0f172a" }}>{item.passingGrade}</strong>
+                              Target PG: <strong style={{ color: "var(--app-text)" }}>{item.passingGrade}</strong>
                             </span>
                             <span>
                               Poin 5:{" "}
-                              <strong style={{ color: "#0f172a" }}>
+                              <strong style={{ color: "var(--app-text)" }}>
                                 {item.optimalCount}/{item.totalCount}
                               </strong>
                             </span>
@@ -548,17 +598,17 @@ export default function ResultPage() {
                   {/* Level 3: Clean Actionable Topic Table */}
                   <div
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 14,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 16,
                       overflow: "hidden",
                     }}
                   >
                     <div
                       style={{
                         padding: "14px 20px",
-                        background: "#f8fafc",
-                        borderBottom: "1px solid #e2e8f0",
+                        background: "var(--app-subtle)",
+                        borderBottom: "1px solid var(--app-border)",
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
@@ -567,10 +617,10 @@ export default function ResultPage() {
                       }}
                     >
                       <div>
-                        <Text strong style={{ fontSize: 15, color: "#0f172a", display: "block" }}>
+                        <Text strong style={{ fontSize: 15, color: "var(--app-text)", display: "block" }}>
                           Analisis Performa per Topik
                         </Text>
-                        <Text style={{ fontSize: 12.5, color: "#64748b" }}>
+                        <Text style={{ fontSize: 12.5, color: "var(--app-text-secondary)" }}>
                           Diurutkan dari penguasaan terendah agar Anda tahu prioritas latihan berikutnya.
                         </Text>
                       </div>
@@ -600,7 +650,7 @@ export default function ResultPage() {
                           dataIndex: "topic",
                           key: "topic",
                           render: (topic: string) => (
-                            <Text strong style={{ color: "#0f172a", fontSize: 13.5 }}>
+                            <Text strong style={{ color: "var(--app-text)", fontSize: 13.5 }}>
                               {topic}
                             </Text>
                           ),
@@ -611,8 +661,8 @@ export default function ResultPage() {
                           width: 110,
                           align: "right" as const,
                           render: (_, r) => (
-                            <Text className="tabular-nums" style={{ color: "#334155", fontSize: 13 }}>
-                              <strong style={{ color: "#0f172a" }}>{r.earnedScore}</strong> /{" "}
+                            <Text className="tabular-nums" style={{ color: "var(--app-text-secondary)", fontSize: 13 }}>
+                              <strong style={{ color: "var(--app-text)" }}>{r.earnedScore}</strong> /{" "}
                               {r.maxScore}
                             </Text>
                           ),
@@ -624,7 +674,7 @@ export default function ResultPage() {
                           width: 210,
                           render: (pct: number) => {
                             const barColor =
-                              pct < 60 ? "#dc2626" : pct < 80 ? "#d97706" : "#047857";
+                              pct < 60 ? "#dc2626" : pct < 80 ? "#d97706" : "#2f5e41";
                             return (
                               <div
                                 style={{
@@ -637,7 +687,7 @@ export default function ResultPage() {
                                   percent={pct}
                                   showInfo={false}
                                   strokeColor={barColor}
-                                  railColor="#e2e8f0"
+                                  railColor="var(--app-border)"
                                   size="small"
                                   style={{ flex: 1, margin: 0 }}
                                 />
@@ -668,11 +718,11 @@ export default function ResultPage() {
                               icon={<PlayCircleOutlined />}
                               onClick={() => handlePracticeTopic(r.topic)}
                               style={{
-                                borderColor: "#cbd5e1",
-                                color: "#1b3f68",
-                                background: "#f8fafc",
+                                borderColor: "var(--app-border)",
+                                color: "var(--app-text)",
+                                background: "var(--app-subtle)",
                                 fontWeight: 600,
-                                borderRadius: 8,
+                                borderRadius: 999,
                                 height: 32,
                                 paddingInline: 14,
                               }}
@@ -703,8 +753,8 @@ export default function ResultPage() {
                         <aside className="result-leaderboard-aside">
                           <div
                             style={{
-                              background: "#ffffff",
-                              border: "1px solid #dbe2ea",
+                              background: "var(--app-surface)",
+                              border: "1px solid var(--app-border)",
                               borderRadius: 16,
                               overflow: "hidden",
                             }}
@@ -712,8 +762,8 @@ export default function ResultPage() {
                             <div
                               style={{
                                 padding: "14px 18px",
-                                borderBottom: "1px solid #e2e8f0",
-                                background: "#f8fafc",
+                                borderBottom: "1px solid var(--app-border)",
+                                background: "var(--app-subtle)",
                               }}
                             >
                               <div
@@ -726,8 +776,8 @@ export default function ResultPage() {
                                 }}
                               >
                                 <Space size={8}>
-                                  <RiseOutlined style={{ color: "#1b3f68", fontSize: 16 }} />
-                                  <Text strong style={{ fontSize: 14.5, color: "#0f172a" }}>
+                                  <RiseOutlined style={{ color: "var(--app-accent)", fontSize: 16 }} />
+                                  <Text strong style={{ fontSize: 14.5, color: "var(--app-text)" }}>
                                     Peringkat Nasional
                                   </Text>
                                 </Space>
@@ -746,34 +796,34 @@ export default function ResultPage() {
                               style={{
                                 display: "grid",
                                 gridTemplateColumns: "repeat(3, 1fr)",
-                                borderBottom: "1px solid #e2e8f0",
+                                borderBottom: "1px solid var(--app-border)",
                               }}
                             >
-                              <div style={{ padding: "12px 10px", textAlign: "center", borderRight: "1px solid #f1f5f9" }}>
-                                <Text style={{ fontSize: 11, color: "#64748b", display: "block" }}>
+                              <div style={{ padding: "12px 10px", textAlign: "center", borderRight: "1px solid var(--app-border-subtle)" }}>
+                                <Text style={{ fontSize: 11, color: "var(--app-text-secondary)", display: "block" }}>
                                   Peringkat
                                 </Text>
-                                <Text strong style={{ fontSize: 15, color: "#1b3f68" }}>
+                                <Text strong style={{ fontSize: 15, color: "var(--app-accent)" }}>
                                   #{est.rank.toLocaleString("id-ID")}
                                 </Text>
                               </div>
-                              <div style={{ padding: "12px 10px", textAlign: "center", borderRight: "1px solid #f1f5f9" }}>
-                                <Text style={{ fontSize: 11, color: "#64748b", display: "block" }}>
+                              <div style={{ padding: "12px 10px", textAlign: "center", borderRight: "1px solid var(--app-border-subtle)" }}>
+                                <Text style={{ fontSize: 11, color: "var(--app-text-secondary)", display: "block" }}>
                                   Persentil
                                 </Text>
-                                <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+                                <Text strong style={{ fontSize: 15, color: "var(--app-text)" }}>
                                   Top {est.topPercentile}%
                                 </Text>
                               </div>
                               <div style={{ padding: "12px 10px", textAlign: "center" }}>
-                                <Text style={{ fontSize: 11, color: "#64748b", display: "block" }}>
+                                <Text style={{ fontSize: 11, color: "var(--app-text-secondary)", display: "block" }}>
                                   vs Rata-rata
                                 </Text>
                                 <Text
                                   strong
                                   style={{
                                     fontSize: 15,
-                                    color: est.deltaFromAverage >= 0 ? "#047857" : "#b45309",
+                                    color: est.deltaFromAverage >= 0 ? "#2f5e41" : "#b45309",
                                   }}
                                 >
                                   {est.deltaFromAverage >= 0
@@ -803,10 +853,10 @@ export default function ResultPage() {
                                       gap: 10,
                                       padding: "8px 10px",
                                       borderRadius: 10,
-                                      background: entry.isCurrentUser ? "#eff6ff" : "#ffffff",
+                                      background: entry.isCurrentUser ? "var(--app-info-bg)" : "var(--app-surface)",
                                       border: entry.isCurrentUser
-                                        ? "1px solid #93c5fd"
-                                        : "1px solid #f1f5f9",
+                                        ? "1px solid var(--app-info-border)"
+                                        : "1px solid var(--app-border-subtle)",
                                     }}
                                   >
                                     <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
@@ -822,15 +872,15 @@ export default function ResultPage() {
                                           fontWeight: 700,
                                           flexShrink: 0,
                                           background: entry.isCurrentUser
-                                            ? "#1b3f68"
+                                            ? "var(--app-accent)"
                                             : isTop3
                                             ? "#fef3c7"
-                                            : "#f1f5f9",
+                                            : "var(--app-subtle)",
                                           color: entry.isCurrentUser
                                             ? "#ffffff"
                                             : isTop3
                                             ? "#92400e"
-                                            : "#475569",
+                                            : "var(--app-text-secondary)",
                                         }}
                                       >
                                         {entry.rank}
@@ -841,7 +891,7 @@ export default function ResultPage() {
                                           ellipsis
                                           style={{
                                             fontSize: 13,
-                                            color: entry.isCurrentUser ? "#1b3f68" : "#0f172a",
+                                            color: entry.isCurrentUser ? "var(--app-accent)" : "var(--app-text)",
                                             display: "block",
                                             lineHeight: 1.3,
                                           }}
@@ -864,7 +914,7 @@ export default function ResultPage() {
                                         className="tabular-nums"
                                         style={{
                                           fontSize: 14,
-                                          color: entry.isCurrentUser ? "#1b3f68" : "#0f172a",
+                                          color: entry.isCurrentUser ? "var(--app-accent)" : "var(--app-text)",
                                           display: "block",
                                           lineHeight: 1.2,
                                         }}
@@ -875,7 +925,7 @@ export default function ResultPage() {
                                         style={{
                                           fontSize: 10.5,
                                           fontWeight: 600,
-                                          color: entry.passedPg ? "#047857" : "#b45309",
+                                          color: entry.passedPg ? "#2f5e41" : "#b45309",
                                         }}
                                       >
                                         {entry.passedPg ? "Lulus PG" : "Belum PG"}
@@ -901,9 +951,9 @@ export default function ResultPage() {
                   <div
                     className="no-print"
                     style={{
-                      background: "#ffffff",
-                      border: "1px solid #dbe2ea",
-                      borderRadius: 12,
+                      background: "var(--app-surface)",
+                      border: "1px solid var(--app-border)",
+                      borderRadius: 14,
                       padding: "12px 16px",
                       display: "flex",
                       justifyContent: "space-between",
@@ -945,9 +995,9 @@ export default function ResultPage() {
                   {filteredQuestions.length === 0 ? (
                     <div
                       style={{
-                        background: "#ffffff",
-                        border: "1px solid #dbe2ea",
-                        borderRadius: 14,
+                        background: "var(--app-surface)",
+                        border: "1px solid var(--app-border)",
+                        borderRadius: 16,
                         padding: "40px 20px",
                       }}
                     >
@@ -966,7 +1016,7 @@ export default function ResultPage() {
                           const userScore = userOpt ? userOpt.score : 0;
 
                           return (
-                            <Card key={q.id} style={{ borderRadius: 14 }}>
+                            <Card key={q.id} style={{ borderRadius: 16 }}>
                               <div
                                 style={{
                                   display: "flex",
@@ -976,11 +1026,11 @@ export default function ResultPage() {
                                   gap: 8,
                                   marginBottom: 14,
                                   paddingBottom: 10,
-                                  borderBottom: "1px solid #e2e8f0",
+                                  borderBottom: "1px solid var(--app-border)",
                                 }}
                               >
                                 <Space wrap>
-                                  <Text strong style={{ fontSize: 15, color: "#0f172a" }}>
+                                  <Text strong style={{ fontSize: 15, color: "var(--app-text)" }}>
                                     Soal #{globalIndex + 1}
                                   </Text>
                                   <Tag color={SUBTEST_COLORS[q.subtest]} style={{ margin: 0 }}>
@@ -1029,7 +1079,7 @@ export default function ResultPage() {
                                 </Button>
                               </div>
 
-                              <Paragraph style={{ fontSize: 15.5, lineHeight: 1.65, marginBottom: 14, color: "#0f172a" }}>
+                              <Paragraph style={{ fontSize: 15.5, lineHeight: 1.65, marginBottom: 14, color: "var(--app-text)" }}>
                                 {q.prompt}
                               </Paragraph>
 
@@ -1040,11 +1090,11 @@ export default function ResultPage() {
                                   {q.options.map((opt) => {
                                     const isUser = opt.label === userLabel;
                                     const isBest = opt.score === 5;
-                                    let bg = "#ffffff";
-                                    let border = "1px solid #cbd5e1";
+                                    let bg = "var(--app-surface)";
+                                    let border = "1px solid var(--app-border)";
 
                                     if (isBest) {
-                                      bg = "#ecfdf5";
+                                      bg = "var(--app-success-bg)";
                                       border = "1px solid #16a34a";
                                     } else if (isUser && !isBest) {
                                       bg = "#fef2f2";
@@ -1074,7 +1124,7 @@ export default function ResultPage() {
                                               display: "flex",
                                               justifyContent: "center",
                                             }}
-                                            dangerouslySetInnerHTML={{ __html: opt.svg }}
+                                            dangerouslySetInnerHTML={{ __html: sanitizeSvg(opt.svg) }}
                                           />
                                         )}
                                         <Space orientation="vertical" size={4} align="center">
@@ -1101,11 +1151,11 @@ export default function ResultPage() {
                                   {q.options.map((opt) => {
                                     const isUser = opt.label === userLabel;
                                     const isBest = opt.score === 5;
-                                    let bg = "#ffffff";
-                                    let border = "1px solid #cbd5e1";
+                                    let bg = "var(--app-surface)";
+                                    let border = "1px solid var(--app-border)";
 
                                     if (isBest) {
-                                      bg = "#ecfdf5";
+                                      bg = "var(--app-success-bg)";
                                       border = "1px solid #16a34a";
                                     } else if (isUser && !isBest) {
                                       bg = "#fef2f2";
@@ -1140,8 +1190,8 @@ export default function ResultPage() {
                                             style={
                                               isBest
                                                 ? {
-                                                    backgroundColor: "#047857",
-                                                    borderColor: "#047857",
+                                                    backgroundColor: "#2f5e41",
+                                                    borderColor: "#2f5e41",
                                                     color: "#ffffff",
                                                   }
                                                 : isUser
@@ -1155,7 +1205,7 @@ export default function ResultPage() {
                                           >
                                             {opt.label}
                                           </span>
-                                          <Text style={{ fontSize: 14.5, color: "#0f172a" }}>
+                                          <Text style={{ fontSize: 14.5, color: "var(--app-text)" }}>
                                             {opt.text}
                                           </Text>
                                         </div>
@@ -1186,9 +1236,9 @@ export default function ResultPage() {
                               {/* Clean Pembahasan Block */}
                               <div
                                 style={{
-                                  background: "#f8fafc",
-                                  border: "1px solid #dbe2ea",
-                                  borderRadius: 10,
+                                  background: "var(--app-subtle)",
+                                  border: "1px solid var(--app-border)",
+                                  borderRadius: 12,
                                   padding: "12px 14px",
                                 }}
                               >
@@ -1197,13 +1247,13 @@ export default function ResultPage() {
                                   style={{
                                     display: "block",
                                     fontSize: 13,
-                                    color: "#1b3f68",
+                                    color: "var(--app-accent)",
                                     marginBottom: 4,
                                   }}
                                 >
                                   Pembahasan (Jawaban Terbaik: {bestOpt?.label})
                                 </Text>
-                                <Text style={{ fontSize: 13.5, color: "#334155", lineHeight: 1.6 }}>
+                                <Text style={{ fontSize: 13.5, color: "var(--app-text-secondary)", lineHeight: 1.6 }}>
                                   {q.explanation}
                                 </Text>
                                 <TopicVideoEmbed

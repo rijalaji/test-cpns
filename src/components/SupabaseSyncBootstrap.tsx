@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { hydrateAllFromSupabase } from "@/lib/supabase-sync";
+import { initAuthListener } from "@/lib/auth-store";
 
 export function SupabaseSyncBootstrap() {
   useEffect(() => {
-    void hydrateAllFromSupabase();
+    initAuthListener();
   }, []);
 
   return null;

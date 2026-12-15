@@ -307,19 +307,27 @@ export function hydratePackagesFromRemote(
     const pkgQuestions = (questionsByPkg.get(pkgRow.id) ?? []).map(fromDbQuestionRow);
     const builtIn = builtInMap.get(pkgRow.id);
     if (builtIn && !pkgRow.is_custom) {
-      const remoteIds = new Set(pkgQuestions.map((q) => q.id));
-      const baseIds = new Set(builtIn.questions.map((q) => q.id));
-      const removedQuestionIds = builtIn.questions
-        .filter((q) => !remoteIds.has(q.id))
-        .map((q) => q.id);
-      const extraQuestions = pkgQuestions.filter((q) => !baseIds.has(q.id));
-      overrides[pkgRow.id] = {
-        name: pkgRow.name,
-        description: pkgRow.description,
-        enabled: pkgRow.enabled,
-        ...(removedQuestionIds.length > 0 ? { removedQuestionIds } : {}),
-        ...(extraQuestions.length > 0 ? { extraQuestions } : {}),
-      };
+      if (pkgRow.is_paid && pkgQuestions.length === 0) {
+        overrides[pkgRow.id] = {
+          name: pkgRow.name,
+          description: pkgRow.description,
+          enabled: pkgRow.enabled,
+        };
+      } else {
+        const remoteIds = new Set(pkgQuestions.map((q) => q.id));
+        const baseIds = new Set(builtIn.questions.map((q) => q.id));
+        const removedQuestionIds = builtIn.questions
+          .filter((q) => !remoteIds.has(q.id))
+          .map((q) => q.id);
+        const extraQuestions = pkgQuestions.filter((q) => !baseIds.has(q.id));
+        overrides[pkgRow.id] = {
+          name: pkgRow.name,
+          description: pkgRow.description,
+          enabled: pkgRow.enabled,
+          ...(removedQuestionIds.length > 0 ? { removedQuestionIds } : {}),
+          ...(extraQuestions.length > 0 ? { extraQuestions } : {}),
+        };
+      }
     } else {
       customPackages.push({
         id: pkgRow.id,

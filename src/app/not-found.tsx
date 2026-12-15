@@ -33,7 +33,7 @@ export default function NotFound() {
         >
           404
         </p>
-        <h1 style={{ margin: "0 0 8px", fontSize: 22, letterSpacing: "-0.02em" }}>
+        <h1 className="app-serif-heading" style={{ margin: "0 0 8px", fontSize: 26, letterSpacing: "-0.025em" }}>
           Halaman Tidak Ditemukan
         </h1>
         <p
@@ -48,15 +48,14 @@ export default function NotFound() {
         </p>
         <Link
           href="/"
+          className="btn-primary-gradient"
           style={{
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
             height: 40,
-            paddingInline: 20,
-            borderRadius: 8,
-            background: "#1b3f68",
-            color: "#ffffff",
+            paddingInline: 22,
+            borderRadius: 999,
             fontSize: 14,
             fontWeight: 600,
             textDecoration: "none",

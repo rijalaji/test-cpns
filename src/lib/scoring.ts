@@ -17,9 +17,15 @@ export const OFFICIAL_SKD_CONFIG = {
 } as const;
 
 export const SUBTEST_COLORS: Record<Subtest, string> = {
-  TWK: "blue",
-  TIU: "purple",
-  TKP: "cyan",
+  TWK: "orange",
+  TIU: "blue",
+  TKP: "green",
+};
+
+export const SUBTEST_HEX: Record<Subtest, { light: string; dark: string }> = {
+  TWK: { light: "#c65205", dark: "#fb923c" },
+  TIU: { light: "#2d4f6c", dark: "#7db0d8" },
+  TKP: { light: "#2f5e41", dark: "#6ee7b7" },
 };
 
 /**

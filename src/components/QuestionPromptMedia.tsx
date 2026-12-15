@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { sanitizeSvg } from "@/lib/sanitize-svg";
 import { Question } from "@/types/exam";
 
 /** Renders optional structured table and inline SVG diagram for a question prompt. */
@@ -28,21 +29,21 @@ export function QuestionPromptMedia({
               maxWidth: 520,
               borderCollapse: "collapse",
               fontSize: 14,
-              background: "#fff",
-              border: "1px solid #d9d9d9",
+              background: "var(--app-surface)",
+              border: "1px solid var(--app-border)",
             }}
           >
             <thead>
-              <tr style={{ background: "#f0f5ff" }}>
+              <tr style={{ background: "var(--app-subtle)" }}>
                 {question.table.headers.map((header, idx) => (
                   <th
                     key={idx}
                     style={{
                       padding: "8px 12px",
-                      border: "1px solid #d9d9d9",
+                      border: "1px solid var(--app-border)",
                       textAlign: "center",
                       fontWeight: 600,
-                      color: "#1f2937",
+                      color: "var(--app-text)",
                     }}
                   >
                     {header}
@@ -58,9 +59,9 @@ export function QuestionPromptMedia({
                       key={cIdx}
                       style={{
                         padding: "8px 12px",
-                        border: "1px solid #d9d9d9",
+                        border: "1px solid var(--app-border)",
                         textAlign: "center",
-                        color: "#374151",
+                        color: "var(--app-text-secondary)",
                       }}
                     >
                       {cell}
@@ -79,13 +80,13 @@ export function QuestionPromptMedia({
           style={{
             marginBottom,
             padding: 12,
-            background: "#fafafa",
-            border: "1px solid #f0f0f0",
-            borderRadius: 8,
+            background: "var(--app-subtle)",
+            border: "1px solid var(--app-border)",
+            borderRadius: 10,
             display: "flex",
             justifyContent: "center",
           }}
-          dangerouslySetInnerHTML={{ __html: question.svg }}
+          dangerouslySetInnerHTML={{ __html: sanitizeSvg(question.svg) }}
         />
       )}
     </>

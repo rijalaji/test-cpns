@@ -15,8 +15,7 @@ import {
   DbTopicVideoRow,
   hydrateTopicVideosFromRemote,
 } from "@/lib/topic-video-store";
-import { getDeviceId, getSupabaseClient } from "@/lib/supabase";
-import { initAuthListener } from "@/lib/auth-store";
+import { getDeviceId, getSupabaseClient, isAuthenticatedSync } from "@/lib/supabase";
 import { ExamSession } from "@/types/exam";
 
 let bootstrapPromise: Promise<void> | null = null;
@@ -48,28 +47,30 @@ async function seedBuiltinPackages(): Promise<{
     for (let i = 0; i < qRows.length; i += 50) {
       await sb.from("questions").upsert(qRows.slice(i, i + 50));
     }
-    await sb.from("vouchers").upsert({
-      code: "CPNS2026",
-      label: "Akses Semua Paket",
-      package_ids: [],
-    });
   }
 
   return { packages: pkgRows, questions: qRows };
 }
 
-export function hydrateAllFromSupabase(force = false): Promise<void> {
+export function hydrateAllFromSupabase(
+  force = false,
+  options?: { isAdmin?: boolean }
+): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
-  initAuthListener();
   if (force) {
     bootstrapPromise = null;
   }
   if (bootstrapPromise) return bootstrapPromise;
 
+  const isAdmin = Boolean(options?.isAdmin);
+  const authenticated = isAuthenticatedSync();
+
   bootstrapPromise = (async () => {
     const sb = getSupabaseClient();
     if (!sb) return;
     const deviceId = getDeviceId();
+
+    const emptyRes = Promise.resolve({ data: null as null, error: null });
 
     const [pkgRes, qRes, voucherRes, sessionRes, bookmarkRes, profileRes, videoRes] =
       await Promise.all([
@@ -84,29 +85,37 @@ export function hydrateAllFromSupabase(force = false): Promise<void> {
           )
           .order("position", { ascending: true })
           .range(0, 4999),
-        sb
-          .from("vouchers")
-          .select("code, label, package_ids, created_at")
-          .order("created_at", { ascending: false }),
-        sb
-          .from("exam_sessions")
-          .select(
-            "id, title, package_id, mode, subtest_filter, topic_filter, question_ids, duration_seconds, remaining_seconds, started_at, finished_at, current_index, answers, flagged_ids, status"
-          )
-          .eq("device_id", deviceId)
-          .order("started_at", { ascending: false })
-          .limit(30),
-        sb
-          .from("user_bookmarks")
-          .select("question_id")
-          .eq("device_id", deviceId),
-        sb
-          .from("user_profiles")
-          .select(
-            "name, target_agency, target_position, target_score, unlocked_package_ids"
-          )
-          .eq("device_id", deviceId)
-          .maybeSingle(),
+        isAdmin
+          ? sb
+              .from("vouchers")
+              .select("code, label, package_ids, created_at")
+              .order("created_at", { ascending: false })
+          : emptyRes,
+        authenticated
+          ? sb
+              .from("exam_sessions")
+              .select(
+                "id, title, package_id, mode, subtest_filter, topic_filter, question_ids, duration_seconds, remaining_seconds, started_at, finished_at, current_index, answers, flagged_ids, status"
+              )
+              .eq("device_id", deviceId)
+              .order("started_at", { ascending: false })
+              .limit(30)
+          : emptyRes,
+        authenticated
+          ? sb
+              .from("user_bookmarks")
+              .select("question_id")
+              .eq("device_id", deviceId)
+          : emptyRes,
+        authenticated
+          ? sb
+              .from("user_profiles")
+              .select(
+                "name, target_agency, target_position, target_score, unlocked_package_ids"
+              )
+              .eq("device_id", deviceId)
+              .maybeSingle()
+          : emptyRes,
         sb
           .from("topic_videos")
           .select("id, subtest, topic, channel_name, video_title, youtube_id, start_seconds")
@@ -116,7 +125,7 @@ export function hydrateAllFromSupabase(force = false): Promise<void> {
     let dbPackages = (pkgRes.data ?? []) as DbPackageRow[];
     let dbQuestions = (qRes.data ?? []) as DbQuestionRow[];
 
-    if (!pkgRes.error && dbPackages.length === 0) {
+    if (isAdmin && !pkgRes.error && dbPackages.length === 0) {
       const seeded = await seedBuiltinPackages();
       dbPackages = seeded.packages;
       dbQuestions = seeded.questions;
@@ -130,12 +139,19 @@ export function hydrateAllFromSupabase(force = false): Promise<void> {
       hydrateTopicVideosFromRemote(videoRes.data as DbTopicVideoRow[]);
     }
 
-    const vouchers: VoucherCode[] = (voucherRes.data ?? []).map((v) => ({
-      code: String(v.code),
-      label: String(v.label),
-      packageIds: Array.isArray(v.package_ids) ? v.package_ids : [],
-      createdAt: v.created_at ? new Date(v.created_at).getTime() : Date.now(),
-    }));
+    const vouchers: VoucherCode[] = isAdmin
+      ? ((voucherRes.data ?? []) as Array<{
+          code: string;
+          label: string;
+          package_ids?: string[];
+          created_at?: string;
+        }>).map((v) => ({
+          code: String(v.code),
+          label: String(v.label),
+          packageIds: Array.isArray(v.package_ids) ? v.package_ids : [],
+          createdAt: v.created_at ? new Date(v.created_at).getTime() : Date.now(),
+        }))
+      : [];
 
     const lockedPackageIds = dbPackages
       .filter((p) => p.is_paid)
@@ -150,6 +166,7 @@ export function hydrateAllFromSupabase(force = false): Promise<void> {
       lockedPackageIds,
       unlockedPackageIds,
       vouchers,
+      isAdmin,
     });
 
     if (profileRes.data) {

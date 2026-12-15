@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  Alert,
   App as AntdApp,
   Button,
   Card,
@@ -22,6 +23,7 @@ import {
 } from "antd";
 import {
   DeleteOutlined,
+  HomeOutlined,
   LockOutlined,
   LogoutOutlined,
   MailOutlined,
@@ -44,6 +46,7 @@ import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import { getAllManagedQuestions } from "@/lib/package-store";
 import {
   DEFAULT_USER_PROFILE,
+  getUserProfile,
   saveUserProfile,
   useUserProfile,
 } from "@/lib/profile-store";
@@ -160,25 +163,21 @@ function ParticipantProfileForm({
   );
 }
 
-export default function ProfilePage() {
+function ProfilePageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { message } = AntdApp.useApp();
   const auth = useAuthState();
   const profile = useUserProfile();
   const sessions = useSessions();
-  const [authTab, setAuthTab] = useState<"login" | "register" | "forgot">("login");
+  const urlMode = searchParams.get("mode");
+  const [authTabOverride, setAuthTab] = useState<"login" | "register" | "forgot" | null>(null);
+  const authTab = authTabOverride ?? (urlMode === "register" ? "register" : "login");
   const [profileTab, setProfileTab] = useState<"overview" | "settings">("overview");
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
-  const [resetMode, setResetMode] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("mode") === "reset") {
-      setResetMode(true);
-    }
-  }, []);
+  const [resetDismissed, setResetDismissed] = useState(false);
+  const resetMode = urlMode === "reset" && !resetDismissed;
 
   const stats = useMemo(() => {
     const allQuestions = getAllManagedQuestions();
@@ -272,7 +271,7 @@ export default function ProfilePage() {
       );
       setAuthTab("login");
     } else {
-      saveUserProfile({ ...profile, name: values.fullName });
+      saveUserProfile({ ...getUserProfile(), name: values.fullName });
       message.success("Akun peserta berhasil dibuat dan aktif!");
       router.push("/");
     }
@@ -308,7 +307,7 @@ export default function ProfilePage() {
       return;
     }
     message.success("Kata sandi berhasil diperbarui.");
-    setResetMode(false);
+    setResetDismissed(true);
     router.replace("/profile");
   };
 
@@ -422,9 +421,13 @@ export default function ProfilePage() {
             width: "100%",
             padding: "16px 20px 0",
             display: "flex",
-            justifyContent: "flex-end",
+            justifyContent: "space-between",
+            alignItems: "center",
           }}
         >
+          <Link href="/" style={{ textDecoration: "none" }}>
+            <Button icon={<HomeOutlined />}>Beranda</Button>
+          </Link>
           <ThemeToggleButton />
         </div>
 
@@ -438,31 +441,39 @@ export default function ProfilePage() {
         >
           <div className="auth-card">
             <div style={{ marginBottom: 18 }}>
-              <Space size={8} style={{ marginBottom: 10 }}>
-                <div
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    background: "#1b3f68",
-                    color: "#ffffff",
-                    display: "grid",
-                    placeItems: "center",
-                  }}
-                >
-                  <TrophyOutlined style={{ fontSize: 14 }} />
-                </div>
-                <Text
-                  strong
-                  style={{
-                    fontSize: 14,
-                    color: "var(--app-text)",
-                    letterSpacing: "-0.01em",
-                  }}
-                >
-                  UjianASN
-                </Text>
-              </Space>
+              <Link
+                href="/"
+                style={{
+                  display: "inline-flex",
+                  textDecoration: "none",
+                  marginBottom: 10,
+                }}
+              >
+                <Space size={8}>
+                  <div className="brand-mark-badge">
+                    <TrophyOutlined style={{ fontSize: 14 }} />
+                  </div>
+                  <Text
+                    strong
+                    style={{
+                      fontSize: 14,
+                      color: "var(--app-text)",
+                      letterSpacing: "-0.01em",
+                    }}
+                  >
+                    UjianASN
+                  </Text>
+                </Space>
+              </Link>
+
+              {urlMode === "reset" && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginBottom: 14 }}
+                  title="Tautan reset kata sandi tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru."
+                />
+              )}
 
               <Title
                 level={4}
@@ -583,39 +594,36 @@ export default function ProfilePage() {
                     style={{ height: 40 }}
                   />
                 </Form.Item>
-                <Form.Item
-                  name="password"
-                  label={
-                    <div
-                      style={{
-                        width: "100%",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 8,
-                      }}
-                    >
-                      <span>Kata Sandi</span>
-                      <button
-                        type="button"
-                        className="auth-switch-btn"
-                        style={{ fontSize: 12, fontWeight: 500 }}
-                        onClick={() => setAuthTab("forgot")}
-                      >
-                        Lupa kata sandi?
-                      </button>
-                    </div>
-                  }
-                  rules={[{ required: true, message: "Kata sandi wajib diisi" }]}
-                  style={{ marginBottom: 16 }}
-                >
-                  <Input.Password
-                    prefix={<LockOutlined style={{ color: "var(--app-text-secondary)" }} />}
-                    placeholder="Masukkan kata sandi"
-                    autoComplete="current-password"
-                    style={{ height: 40 }}
-                  />
-                </Form.Item>
+                <div style={{ position: "relative" }}>
+                  <button
+                    type="button"
+                    className="auth-switch-btn"
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      right: 0,
+                      zIndex: 1,
+                      fontSize: 12,
+                      fontWeight: 500,
+                    }}
+                    onClick={() => setAuthTab("forgot")}
+                  >
+                    Lupa kata sandi?
+                  </button>
+                  <Form.Item
+                    name="password"
+                    label="Kata Sandi"
+                    rules={[{ required: true, message: "Kata sandi wajib diisi" }]}
+                    style={{ marginBottom: 16 }}
+                  >
+                    <Input.Password
+                      prefix={<LockOutlined style={{ color: "var(--app-text-secondary)" }} />}
+                      placeholder="Masukkan kata sandi"
+                      autoComplete="current-password"
+                      style={{ height: 40 }}
+                    />
+                  </Form.Item>
+                </div>
                 <Button
                   type="primary"
                   htmlType="submit"
@@ -797,7 +805,6 @@ export default function ProfilePage() {
           </Card>
         ) : (
           <>
-            {/* Cover + Overlapping Squircle Avatar + Inline Stats + Underline Tabs */}
             <div className="profile-hero-card">
               <div className="profile-cover-banner" />
 
@@ -867,7 +874,7 @@ export default function ProfilePage() {
                           className="tabular-nums"
                           style={{ fontSize: 22, color: "var(--app-text)" }}
                         >
-                          {stats.bestScore || "—"}
+                          {stats.bestScore || "-"}
                         </Text>
                       </div>
                       <div>
@@ -901,7 +908,7 @@ export default function ProfilePage() {
                         <Text
                           strong
                           className="tabular-nums"
-                          style={{ fontSize: 22, color: "#059669" }}
+                          style={{ fontSize: 22, color: "var(--app-success-text)" }}
                         >
                           {stats.passCount}/{stats.fullTryoutCount}
                         </Text>
@@ -949,7 +956,7 @@ export default function ProfilePage() {
                           Email
                         </Text>
                         <Text style={{ color: "var(--app-text)", wordBreak: "break-word" }}>
-                          {auth.email ?? "—"}
+                          {auth.email ?? "-"}
                         </Text>
                       </div>
                     </div>
@@ -1032,7 +1039,6 @@ export default function ProfilePage() {
               </div>
             ) : profileTab === "overview" ? (
               <div className="profile-two-col">
-                {/* Left Sidebar Column (Reference 1: About & Target details) */}
                 <aside className="profile-panel">
                   <div className="profile-detail-group">
                     <Text strong style={{ fontSize: 13, color: "var(--app-text)" }}>
@@ -1054,7 +1060,7 @@ export default function ProfilePage() {
                           Email
                         </Text>
                         <Text style={{ color: "var(--app-text)", wordBreak: "break-word" }}>
-                          {auth.email ?? "—"}
+                          {auth.email ?? "-"}
                         </Text>
                       </div>
                     </div>
@@ -1112,7 +1118,6 @@ export default function ProfilePage() {
                   </div>
                 </aside>
 
-                {/* Right Main Column (Reference 1: Clean Data Table) */}
                 <section className="profile-panel">
                   <div
                     style={{
@@ -1212,5 +1217,19 @@ export default function ProfilePage() {
         )}
       </Content>
     </Layout>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center" }}>
+          <Spin size="large" />
+        </div>
+      }
+    >
+      <ProfilePageContent />
+    </Suspense>
   );
 }
