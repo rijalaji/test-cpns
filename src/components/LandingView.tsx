@@ -10,7 +10,6 @@ import {
   MinusOutlined,
   PlayCircleOutlined,
   PlusOutlined,
-  TrophyOutlined,
 } from "@ant-design/icons";
 import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 
@@ -134,7 +133,7 @@ export function LandingView({ onTryDemo }: { onTryDemo: () => void }) {
         <div className="guild-container guild-header-inner">
           <Link href="/" className="guild-brand">
             <span className="guild-brand-mark" aria-hidden="true">
-              <TrophyOutlined />
+              <img src="/ujianasn-icon.svg" alt="" width={30} height={30} />
             </span>
             <span>UjianASN</span>
           </Link>

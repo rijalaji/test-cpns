@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="UjianASN Icon">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1C1917"/>
+      <stop offset="60%" stop-color="#292421"/>
+      <stop offset="100%" stop-color="#352E2A"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FCFBF7"/>
+      <stop offset="100%" stop-color="#EFE8DB"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B04504"/>
+      <stop offset="55%" stop-color="#C65205"/>
+      <stop offset="100%" stop-color="#ED732E"/>
+    </linearGradient>
+    <linearGradient id="check" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1C1917"/>
+      <stop offset="100%" stop-color="#443B35"/>
+    </linearGradient>
+    <clipPath id="iconClip">
+      <rect width="512" height="512" rx="112"/>
+    </clipPath>
+    <clipPath id="shieldClip">
+      <path d="M256 84 C302 84 358 103 398 124 V246 C398 344 326 404 256 432 C186 404 114 344 114 246 V124 C154 103 210 84 256 84 Z"/>
+    </clipPath>
+    <filter id="shieldShadow" x="-15%" y="-12%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#0C0A09" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+
+  <!-- App Icon Squircle (Warm Charcoal Ink) -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- Subtle Warm Terracotta Glow (clipped to squircle) -->
+  <circle cx="396" cy="110" r="150" fill="#ED732E" opacity="0.14" clip-path="url(#iconClip)"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#F8F4ED" stroke-opacity="0.12" stroke-width="2"/>
+
+  <!-- Central Shield (Warm Cream Paper) -->
+  <g filter="url(#shieldShadow)">
+    <path d="M256 84 C302 84 358 103 398 124 V246 C398 344 326 404 256 432 C186 404 114 344 114 246 V124 C154 103 210 84 256 84 Z" fill="url(#shield)"/>
+  </g>
+
+  <!-- Subtle Right Half Shade for Dimension -->
+  <rect x="256" y="84" width="150" height="360" fill="#1C1917" opacity="0.045" clip-path="url(#shieldClip)"/>
+
+  <!-- Top Terracotta Accent Ribbon -->
+  <path d="M256 84 C302 84 358 103 398 124 V148 C358 127 302 108 256 108 C210 108 154 127 114 148 V124 C154 103 210 84 256 84 Z" fill="url(#accent)" clip-path="url(#shieldClip)"/>
+
+  <!-- Terracotta 4-Point Star -->
+  <path d="M256 140 L264 164 L288 172 L264 180 L256 204 L248 180 L224 172 L248 164 Z" fill="url(#accent)"/>
+
+  <!-- Bold Charcoal Checkmark -->
+  <path d="M180 272 L236 328 L338 220" fill="none" stroke="url(#check)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

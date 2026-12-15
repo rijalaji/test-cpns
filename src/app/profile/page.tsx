@@ -450,8 +450,8 @@ function ProfilePageContent() {
                 }}
               >
                 <Space size={8}>
-                  <div className="brand-mark-badge">
-                    <TrophyOutlined style={{ fontSize: 14 }} />
+                  <div className="brand-mark-badge" aria-hidden="true">
+                    <img src="/ujianasn-icon.svg" alt="" width={28} height={28} />
                   </div>
                   <Text
                     strong
@@ -762,8 +762,8 @@ function ProfilePageContent() {
             className="top-nav-brand"
             onClick={() => router.push("/")}
           >
-            <span className="brand-mark-badge">
-              <TrophyOutlined style={{ fontSize: 14 }} />
+            <span className="brand-mark-badge" aria-hidden="true">
+              <img src="/ujianasn-icon.svg" alt="" width={28} height={28} />
             </span>
             <Text
               strong

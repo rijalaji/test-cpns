@@ -28,7 +28,6 @@ import {
   ClockCircleOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
-  TrophyOutlined,
   SafetyCertificateOutlined,
   BulbOutlined,
   TeamOutlined,
@@ -580,8 +579,8 @@ export default function DashboardPage() {
               className="top-nav-brand"
               onClick={() => navigateToSection("dashboard")}
             >
-              <span className="brand-mark-badge">
-                <TrophyOutlined style={{ fontSize: 14 }} />
+              <span className="brand-mark-badge" aria-hidden="true">
+                <img src="/ujianasn-icon.svg" alt="" width={28} height={28} />
               </span>
               <Text
                 strong
