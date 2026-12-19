@@ -1,27 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="UjianASN Favicon">
-  <defs>
-    <linearGradient id="fbg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1C1917"/>
-      <stop offset="100%" stop-color="#332D27"/>
-    </linearGradient>
-    <linearGradient id="facc" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ED732E"/>
-      <stop offset="100%" stop-color="#C65205"/>
-    </linearGradient>
-    <clipPath id="fshieldClip">
-      <path d="M32 9 C38 9 46 11.5 52 14.5 V31 C52 44 42 52 32 55.5 C22 52 12 44 12 31 V14.5 C18 11.5 26 9 32 9 Z"/>
-    </clipPath>
-  </defs>
-
-  <!-- Rounded Square Container -->
-  <rect width="64" height="64" rx="14" fill="url(#fbg)"/>
-
-  <!-- Simplified High-Contrast Cream Shield -->
-  <path d="M32 9 C38 9 46 11.5 52 14.5 V31 C52 44 42 52 32 55.5 C22 52 12 44 12 31 V14.5 C18 11.5 26 9 32 9 Z" fill="#F8F4ED"/>
-
-  <!-- Terracotta Top Crest Bar -->
-  <path d="M32 9 C38 9 46 11.5 52 14.5 V20 C46 17 38 14.5 32 14.5 C26 14.5 18 17 12 20 V14.5 C18 11.5 26 9 32 9 Z" fill="url(#facc)" clip-path="url(#fshieldClip)"/>
-
-  <!-- Bold Terracotta Checkmark for 16px Legibility -->
-  <path d="M21 33.5 L28.5 41 L43.5 25.5" fill="none" stroke="#C65205" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="UjianASN">
+  <rect width="512" height="512" rx="124" fill="#C65205"/>
+  <g transform="rotate(45 256 256)" fill="#FFFFFF">
+    <rect x="210" y="96" width="92" height="56" rx="24"/>
+    <path d="M210 172 H302 V328 L266 408 C262 417 250 417 246 408 L210 328 Z"/>
+  </g>
 </svg>

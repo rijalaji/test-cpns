@@ -22,25 +22,25 @@ import {
   Popconfirm,
 } from "antd";
 import {
-  ClockCircleOutlined,
-  FlagOutlined,
-  FlagFilled,
-  LeftOutlined,
-  RightOutlined,
-  CheckCircleOutlined,
-  CheckOutlined,
-  AppstoreOutlined,
-  HomeOutlined,
-  BulbOutlined,
-  EyeOutlined,
-  EyeInvisibleOutlined,
-  FullscreenOutlined,
-  FullscreenExitOutlined,
-  BookOutlined,
-  BookFilled,
-  EditOutlined,
-  ReadOutlined,
-} from "@ant-design/icons";
+  IconClock,
+  IconFlag,
+  IconFlagFilled,
+  IconChevronLeft,
+  IconChevronRight,
+  IconCircleCheck,
+  IconCheck,
+  IconLayoutGrid,
+  IconHome,
+  IconBulb,
+  IconEye,
+  IconEyeOff,
+  IconMaximize,
+  IconMinimize,
+  IconBookmark,
+  IconBookmarkFilled,
+  IconPencil,
+  IconFocus2,
+} from "@tabler/icons-react";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
 import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import { toggleBookmark, useBookmarkedIds } from "@/lib/bookmark-store";
@@ -691,7 +691,7 @@ export default function ExamPage() {
         style={{
           background: "var(--app-surface)",
           borderBottom: "1px solid var(--app-border)",
-          padding: "10px 20px",
+          padding: "10px 16px",
           height: "auto",
           minHeight: 60,
           display: "flex",
@@ -713,7 +713,7 @@ export default function ExamPage() {
             }}
           >
             <Button
-              icon={<HomeOutlined />}
+              icon={<IconHome size={16} stroke={1.85} />}
               size="small"
               onClick={() => {
                 if (session.status === "in_progress") {
@@ -738,15 +738,17 @@ export default function ExamPage() {
             {session.durationSeconds > 0 ? (
               <Space size={2}>
                 <Tag
-                  icon={<ClockCircleOutlined />}
+                  icon={<IconClock size={14} stroke={2} style={{ marginRight: 4, verticalAlign: "-2px" }} />}
                   className="tabular-nums"
                   style={{
                     ...timerStyle,
                     fontSize: 13,
-                    padding: "3px 9px",
+                    padding: "4px 10px",
                     margin: 0,
                     fontWeight: 700,
-                    borderRadius: 999,
+                    borderRadius: 12,
+                    display: "inline-flex",
+                    alignItems: "center",
                   }}
                 >
                   {hideTimer && !isCriticalTime
@@ -758,13 +760,13 @@ export default function ExamPage() {
                     size="small"
                     type="text"
                     aria-label={hideTimer ? "Tampilkan Timer" : "Sembunyikan Timer"}
-                    icon={hideTimer ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                    icon={hideTimer ? <IconEye size={16} stroke={1.85} /> : <IconEyeOff size={16} stroke={1.85} />}
                     onClick={() => setHideTimer((v) => !v)}
                   />
                 </Tooltip>
               </Space>
             ) : (
-              <Tag style={{ margin: 0 }}>Mode Santai</Tag>
+              <Tag style={{ margin: 0, borderRadius: 10 }}>Mode Santai</Tag>
             )}
 
             <Tooltip
@@ -779,7 +781,7 @@ export default function ExamPage() {
                 type={focusMode ? "primary" : "default"}
                 ghost={focusMode}
                 className="exam-desktop-only"
-                icon={<ReadOutlined />}
+                icon={<IconFocus2 size={15} stroke={1.85} />}
                 onClick={() => setFocusMode((v) => !v)}
               >
                 {focusMode ? "Keluar Fokus" : "Mode Fokus"}
@@ -792,7 +794,7 @@ export default function ExamPage() {
               <Button
                 size="small"
                 className="exam-desktop-only"
-                icon={isFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                icon={isFullscreen ? <IconMinimize size={15} stroke={1.85} /> : <IconMaximize size={15} stroke={1.85} />}
                 aria-label={isFullscreen ? "Keluar Layar Penuh" : "Layar Penuh"}
                 onClick={toggleFullscreen}
               />
@@ -800,7 +802,7 @@ export default function ExamPage() {
 
             <Button
               size="small"
-              icon={<AppstoreOutlined />}
+              icon={<IconLayoutGrid size={15} stroke={1.85} />}
               onClick={() => setDrawerOpen(true)}
               className={focusMode ? "tabular-nums" : "mobile-nav-btn tabular-nums"}
             >
@@ -811,7 +813,7 @@ export default function ExamPage() {
               size="small"
               type="primary"
               danger
-              icon={<CheckCircleOutlined />}
+              icon={<IconCircleCheck size={15} stroke={1.9} />}
               onClick={handleConfirmFinish}
             >
               Selesai
@@ -836,7 +838,7 @@ export default function ExamPage() {
 
       <Content
         style={{
-          padding: "20px 20px 40px",
+          padding: "16px 16px 36px",
           width: "100%",
         }}
       >
@@ -879,13 +881,15 @@ export default function ExamPage() {
                   <Space size={8} wrap>
                     {isFlagged && (
                       <Tag
-                        icon={<FlagFilled />}
+                        icon={<IconFlagFilled size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />}
                         style={{
                           margin: 0,
                           backgroundColor: "#fef3c7",
                           borderColor: "#f59e0b",
                           color: "#92400e",
                           fontWeight: 600,
+                          display: "inline-flex",
+                          alignItems: "center",
                         }}
                       >
                         Ragu-ragu
@@ -894,10 +898,11 @@ export default function ExamPage() {
 
                     <Tooltip title={largeText ? "Ukuran Teks Normal" : "Perbesar Teks Soal"}>
                       <Button
+                        size="small"
                         type={largeText ? "primary" : "default"}
                         ghost={largeText}
                         aria-pressed={largeText}
-                        style={{ height: 32, paddingInline: 10, fontWeight: 600 }}
+                        style={{ paddingInline: 10 }}
                         onClick={() => setLargeText((v) => !v)}
                       >
                         A+
@@ -906,10 +911,10 @@ export default function ExamPage() {
 
                     <Tooltip title="Buka Coret-coretan Hitung">
                       <Button
-                        icon={<EditOutlined />}
+                        size="small"
+                        icon={<IconPencil size={15} stroke={1.85} />}
                         type={scratchOpen ? "primary" : "default"}
                         ghost={scratchOpen}
-                        style={{ height: 32 }}
                         onClick={() => setScratchOpen(true)}
                       >
                         Coretan
@@ -924,16 +929,17 @@ export default function ExamPage() {
                       }
                     >
                       <Button
+                        size="small"
                         type={bookmarkedIds.includes(currentQuestion.id) ? "primary" : "default"}
                         ghost={bookmarkedIds.includes(currentQuestion.id)}
                         icon={
                           bookmarkedIds.includes(currentQuestion.id) ? (
-                            <BookFilled />
+                            <IconBookmarkFilled size={15} />
                           ) : (
-                            <BookOutlined />
+                            <IconBookmark size={15} stroke={1.85} />
                           )
                         }
-                        style={{ width: 126, height: 32, justifyContent: "center" }}
+                        style={{ minWidth: 118, justifyContent: "center" }}
                         onClick={() => toggleBookmark(currentQuestion.id)}
                       >
                         {bookmarkedIds.includes(currentQuestion.id) ? "Tersimpan" : "Simpan"}
@@ -994,13 +1000,14 @@ export default function ExamPage() {
                               }}
                             >
                               <span className="exam-option-letter">{opt.label}</span>
-                              <CheckOutlined
+                              <IconCheck
                                 aria-hidden="true"
+                                size={16}
+                                stroke={2.4}
                                 style={{
                                   position: "absolute",
                                   left: "calc(100% + 6px)",
                                   color: "var(--app-accent)",
-                                  fontSize: 13,
                                   opacity: isSelected ? 1 : 0,
                                 }}
                               />
@@ -1042,11 +1049,12 @@ export default function ExamPage() {
                                 {opt.text}
                               </span>
                             </span>
-                            <CheckOutlined
+                            <IconCheck
                               aria-hidden="true"
+                              size={18}
+                              stroke={2.4}
                               style={{
                                 color: "var(--app-accent)",
-                                fontSize: 14,
                                 flexShrink: 0,
                                 opacity: isSelected ? 1 : 0,
                               }}
@@ -1072,29 +1080,27 @@ export default function ExamPage() {
                   }}
                 >
                   <Button
-                    icon={<LeftOutlined />}
+                    icon={<IconChevronLeft size={16} stroke={2} />}
                     disabled={session.currentIndex === 0}
                     onClick={() => handleGoTo(session.currentIndex - 1)}
-                    style={{ height: 38, minWidth: 138 }}
+                    style={{ minWidth: 138 }}
                   >
                     Sebelumnya
                   </Button>
 
                   <Space size={8} wrap>
                     <Button
-                      icon={isFlagged ? <FlagFilled /> : <FlagOutlined />}
+                      icon={isFlagged ? <IconFlagFilled size={15} /> : <IconFlag size={15} stroke={1.85} />}
                       onClick={handleToggleFlag}
                       style={
                         isFlagged
                           ? {
-                              height: 38,
                               minWidth: 138,
                               borderColor: "#f59e0b",
                               color: "#92400e",
                               background: "#fef3c7",
-                              fontWeight: 600,
                             }
-                          : { height: 38, minWidth: 138 }
+                          : { minWidth: 138 }
                       }
                     >
                       {isFlagged ? "Hapus Ragu" : "Ragu-ragu"}
@@ -1103,19 +1109,19 @@ export default function ExamPage() {
                     {session.currentIndex < sessionQuestions.length - 1 ? (
                       <Button
                         type="primary"
-                        icon={<RightOutlined />}
+                        icon={<IconChevronRight size={16} stroke={2} />}
                         iconPlacement="end"
                         onClick={() => handleGoTo(session.currentIndex + 1)}
-                        style={{ height: 38, minWidth: 176 }}
+                        style={{ minWidth: 176 }}
                       >
                         Simpan & Lanjutkan
                       </Button>
                     ) : (
                       <Button
                         type="primary"
-                        icon={<CheckCircleOutlined />}
+                        icon={<IconCircleCheck size={16} stroke={2} />}
                         onClick={handleConfirmFinish}
-                        style={{ height: 38, minWidth: 176 }}
+                        style={{ minWidth: 176 }}
                       >
                         Selesai Ujian
                       </Button>
@@ -1156,7 +1162,7 @@ export default function ExamPage() {
                           key: "hint",
                           label: (
                             <Space>
-                              <BulbOutlined style={{ color: "#faad14" }} />
+                              <IconBulb size={16} stroke={1.85} style={{ color: "#d97706" }} />
                               <Text strong>Lihat Pembahasan Cepat (Mode Latihan)</Text>
                             </Space>
                           ),
@@ -1210,8 +1216,8 @@ export default function ExamPage() {
           type="primary"
           danger
           block
-          style={{ marginTop: 20, height: 38 }}
-          icon={<CheckCircleOutlined />}
+          style={{ marginTop: 20 }}
+          icon={<IconCircleCheck size={16} stroke={2} />}
           onClick={() => {
             setDrawerOpen(false);
             handleConfirmFinish();
@@ -1270,7 +1276,7 @@ export default function ExamPage() {
                 fontSize: 15,
               }}
             >
-              <HomeOutlined />
+              <IconHome size={16} stroke={1.85} />
             </span>
             <span style={{ fontWeight: 700, fontSize: 16, color: "var(--app-text)" }}>
               Keluar dari Sesi Ujian?
@@ -1313,7 +1319,6 @@ export default function ExamPage() {
             <Space size={8}>
               <Button
                 onClick={() => setLeaveModalOpen(false)}
-                style={{ height: 38, borderRadius: 10, fontWeight: 600 }}
               >
                 Lanjut Ujian
               </Button>
@@ -1326,7 +1331,6 @@ export default function ExamPage() {
                   message.success("Progres ujian disimpan. Anda dapat melanjutkannya kapan saja.");
                   router.replace("/");
                 }}
-                style={{ height: 38 }}
               >
                 Simpan &amp; Keluar
               </Button>

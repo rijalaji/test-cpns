@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
+import { Newsreader, Wix_Madefor_Text } from "next/font/google";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { ThemeProviderShell } from "@/components/ThemeProviderShell";
 import "./globals.css";
 
-const jakartaSans = Plus_Jakarta_Sans({
+const wixMadeforText = Wix_Madefor_Text({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-sans",
   display: "swap",
 });
 
@@ -56,7 +57,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${jakartaSans.className} ${newsreader.variable}`}
+      className={`${wixMadeforText.className} ${wixMadeforText.variable} ${newsreader.variable}`}
       suppressHydrationWarning
     >
       <head>
@@ -69,7 +70,7 @@ export default function RootLayout({
       <body>
         <AntdRegistry>
           <ThemeProviderShell
-            fontFamily={`${jakartaSans.style.fontFamily}, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`}
+            fontFamily={`${wixMadeforText.style.fontFamily}, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`}
           >
             {children}
           </ThemeProviderShell>

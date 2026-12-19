@@ -20,19 +20,19 @@ import {
   Empty,
 } from "antd";
 import {
-  HomeOutlined,
-  RedoOutlined,
-  CheckCircleFilled,
-  CloseCircleFilled,
-  TrophyOutlined,
-  WarningOutlined,
-  PrinterOutlined,
-  BookOutlined,
-  BookFilled,
-  RiseOutlined,
-  PlayCircleOutlined,
-  FileSearchOutlined,
-} from "@ant-design/icons";
+  IconHome as HomeOutlined,
+  IconRotateClockwise as RedoOutlined,
+  IconCircleCheckFilled as CheckCircleFilled,
+  IconCircleXFilled as CloseCircleFilled,
+  IconTrophy as TrophyOutlined,
+  IconAlertTriangle as WarningOutlined,
+  IconPrinter as PrinterOutlined,
+  IconBookmark as BookOutlined,
+  IconBookmarkFilled as BookFilled,
+  IconTrendingUp as RiseOutlined,
+  IconPlayerPlay as PlayCircleOutlined,
+  IconFileSearch as FileSearchOutlined,
+} from "@tabler/icons-react";
 import { QuestionPromptMedia } from "@/components/QuestionPromptMedia";
 import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import { TopicVideoEmbed } from "@/components/TopicVideoEmbed";
@@ -266,7 +266,7 @@ export default function ResultPage() {
         <div
           style={{
             width: "100%",
-            maxWidth: 1140,
+            maxWidth: 1280,
             marginInline: "auto",
             display: "flex",
             alignItems: "center",
@@ -303,7 +303,7 @@ export default function ResultPage() {
       <Content
         style={{
           padding: "20px 20px 48px",
-          maxWidth: 1180,
+          maxWidth: 1280,
           width: "100%",
           marginInline: "auto",
         }}
@@ -376,10 +376,10 @@ export default function ResultPage() {
 
                       <Title
                         level={2}
-                        className="app-serif-heading"
                         style={{
                           margin: "0 0 6px",
-                          fontSize: 27,
+                          fontSize: 26,
+                          fontWeight: 700,
                           lineHeight: 1.2,
                           color: "var(--app-text)",
                           letterSpacing: "-0.025em",
@@ -413,9 +413,6 @@ export default function ResultPage() {
                             icon={<PlayCircleOutlined />}
                             onClick={handleRetryWrong}
                             style={{
-                              borderRadius: 999,
-                              height: 38,
-                              fontWeight: 600,
                               borderColor: "var(--app-border)",
                               color: "var(--app-text)",
                               background: "var(--app-subtle)",
@@ -717,15 +714,6 @@ export default function ResultPage() {
                               size="small"
                               icon={<PlayCircleOutlined />}
                               onClick={() => handlePracticeTopic(r.topic)}
-                              style={{
-                                borderColor: "var(--app-border)",
-                                color: "var(--app-text)",
-                                background: "var(--app-subtle)",
-                                fontWeight: 600,
-                                borderRadius: 999,
-                                height: 32,
-                                paddingInline: 14,
-                              }}
                             >
                               Latih
                             </Button>
@@ -1090,30 +1078,27 @@ export default function ResultPage() {
                                   {q.options.map((opt) => {
                                     const isUser = opt.label === userLabel;
                                     const isBest = opt.score === 5;
-                                    let bg = "var(--app-surface)";
-                                    let border = "1px solid var(--app-border)";
+                                    let bg = "var(--app-subtle)";
 
                                     if (isBest) {
                                       bg = "var(--app-success-bg)";
-                                      border = "1px solid #16a34a";
                                     } else if (isUser && !isBest) {
-                                      bg = "#fef2f2";
-                                      border = "1px solid #dc2626";
+                                      bg = "var(--app-danger-bg)";
                                     }
 
                                     return (
                                       <div
                                         key={opt.label}
                                         style={{
-                                          padding: 12,
-                                          borderRadius: 10,
+                                          padding: 14,
+                                          borderRadius: 12,
                                           background: bg,
-                                          border,
+                                          border: "none",
                                           display: "flex",
                                           flexDirection: "column",
                                           alignItems: "center",
                                           justifyContent: "space-between",
-                                          gap: 8,
+                                          gap: 10,
                                         }}
                                       >
                                         {opt.svg && (
@@ -1128,7 +1113,18 @@ export default function ResultPage() {
                                           />
                                         )}
                                         <Space orientation="vertical" size={4} align="center">
-                                          <span className="exam-option-letter">{opt.label}</span>
+                                          <span
+                                            className="exam-option-letter"
+                                            style={
+                                              isBest
+                                                ? { backgroundColor: "#166534", color: "#ffffff" }
+                                                : isUser
+                                                ? { backgroundColor: "#b91c1c", color: "#ffffff" }
+                                                : undefined
+                                            }
+                                          >
+                                            {opt.label}
+                                          </span>
                                           <Space size={4} wrap style={{ justifyContent: "center" }}>
                                             {isUser && (
                                               <Tag color="blue" style={{ margin: 0 }}>
@@ -1151,29 +1147,26 @@ export default function ResultPage() {
                                   {q.options.map((opt) => {
                                     const isUser = opt.label === userLabel;
                                     const isBest = opt.score === 5;
-                                    let bg = "var(--app-surface)";
-                                    let border = "1px solid var(--app-border)";
+                                    let bg = "var(--app-subtle)";
 
                                     if (isBest) {
                                       bg = "var(--app-success-bg)";
-                                      border = "1px solid #16a34a";
                                     } else if (isUser && !isBest) {
-                                      bg = "#fef2f2";
-                                      border = "1px solid #dc2626";
+                                      bg = "var(--app-danger-bg)";
                                     }
 
                                     return (
                                       <div
                                         key={opt.label}
                                         style={{
-                                          padding: "10px 14px",
-                                          borderRadius: 10,
+                                          padding: "14px 18px",
+                                          borderRadius: 12,
                                           background: bg,
-                                          border,
+                                          border: "none",
                                           display: "flex",
                                           justifyContent: "space-between",
                                           alignItems: "center",
-                                          gap: 12,
+                                          gap: 14,
                                         }}
                                       >
                                         <div
@@ -1190,14 +1183,12 @@ export default function ResultPage() {
                                             style={
                                               isBest
                                                 ? {
-                                                    backgroundColor: "#2f5e41",
-                                                    borderColor: "#2f5e41",
+                                                    backgroundColor: "#166534",
                                                     color: "#ffffff",
                                                   }
                                                 : isUser
                                                 ? {
-                                                    backgroundColor: "#dc2626",
-                                                    borderColor: "#dc2626",
+                                                    backgroundColor: "#b91c1c",
                                                     color: "#ffffff",
                                                   }
                                                 : undefined
@@ -1205,7 +1196,7 @@ export default function ResultPage() {
                                           >
                                             {opt.label}
                                           </span>
-                                          <Text style={{ fontSize: 14.5, color: "var(--app-text)" }}>
+                                          <Text style={{ fontSize: 15, lineHeight: 1.55, color: "var(--app-text)" }}>
                                             {opt.text}
                                           </Text>
                                         </div>
@@ -1237,9 +1228,9 @@ export default function ResultPage() {
                               <div
                                 style={{
                                   background: "var(--app-subtle)",
-                                  border: "1px solid var(--app-border)",
+                                  border: "none",
                                   borderRadius: 12,
-                                  padding: "12px 14px",
+                                  padding: "14px 16px",
                                 }}
                               >
                                 <Text

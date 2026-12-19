@@ -1,95 +1,189 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowRightOutlined,
-  CheckCircleOutlined,
-  MinusOutlined,
-  PlayCircleOutlined,
-  PlusOutlined,
-} from "@ant-design/icons";
-import { ThemeToggleButton } from "@/components/ThemeProviderShell";
+  IconArrowRight,
+  IconCircleCheck,
+  IconCircleCheckFilled,
+  IconCircleXFilled,
+  IconMenu2,
+  IconMoon,
+  IconPlayerPlay,
+  IconPlus,
+  IconRefresh,
+  IconSun,
+  IconX,
+} from "@tabler/icons-react";
+import { toggleThemeMode, useThemeMode } from "@/lib/theme-store";
 
-interface PillarItem {
-  tag: string;
-  title: string;
-  desc: string;
-  meta: string;
+interface SubtestCurriculum {
+  id: "TWK" | "TIU" | "TKP";
+  code: "TWK" | "TIU" | "TKP";
+  name: string;
+  count: string;
+  pg: number;
+  maxScore: number;
+  scoring: string;
+  summary: string;
+  topics: string[];
 }
 
-const PILLARS: PillarItem[] = [
+const CURRICULUM: SubtestCurriculum[] = [
   {
-    tag: "TRYOUT CAT PENUH",
-    title: "Simulasi 110 Soal Berwaktu",
-    desc: "Kerjakan paket TWK, TIU, dan TKP berdurasi 100 menit dengan navigasi nomor cepat, penanda ragu-ragu, serta penyimpanan otomatis di setiap klik.",
-    meta: "Mode Fokus & shortcut keyboard A–E",
+    id: "TWK",
+    code: "TWK",
+    name: "Tes Wawasan Kebangsaan",
+    count: "30 Soal",
+    pg: 65,
+    maxScore: 150,
+    scoring: "Benar +5 · Salah 0",
+    summary:
+      "Mengukur penguasaan pengetahuan dan implementasi nilai kebangsaan, konstitusi, dan integritas ASN dalam konteks nyata.",
+    topics: [
+      "Nasionalisme",
+      "Integritas",
+      "Bela Negara",
+      "Pilar Negara (Pancasila, UUD 1945, NKRI)",
+      "Bahasa Negara",
+    ],
   },
   {
-    tag: "DRILLING & SOAL SALAH",
-    title: "Perbaiki Topik yang Masih Lemah",
-    desc: "Latih ulang hanya butir soal yang keliru, termasuk soal Figural dan TKP, dilengkapi pembahasan tertulis serta rekomendasi video materi.",
-    meta: "Bookmark soal sulit & latihan per subtes",
+    id: "TIU",
+    code: "TIU",
+    name: "Tes Intelegensia Umum",
+    count: "35 Soal",
+    pg: 80,
+    maxScore: 175,
+    scoring: "Benar +5 · Salah 0",
+    summary:
+      "Menguji kemampuan penalaran verbal, berhitung cepat, deret angka, soal cerita, hingga pola gambar figural secara terukur.",
+    topics: [
+      "Analogi & Silogisme",
+      "Penalaran Analitis",
+      "Deret & Berhitung Cepat",
+      "Perbandingan Kuantitatif",
+      "Figural (Analogi, Ketidaksamaan, Serial)",
+    ],
   },
   {
-    tag: "ANALITIK & EVALUASI",
-    title: "Pemetaan Passing Grade Instan",
-    desc: "Lihat skor akhir per subtes beserta selisih poin terhadap ambang batas BKN, grafik tren perkembangan, dan cetak rapor evaluasi ke PDF.",
-    meta: "TWK 65 · TIU 80 · TKP 166",
+    id: "TKP",
+    code: "TKP",
+    name: "Tes Karakteristik Pribadi",
+    count: "45 Soal",
+    pg: 166,
+    maxScore: 225,
+    scoring: "Skala Bobot 1–5 (Tanpa Nilai 0)",
+    summary:
+      "Menilai sikap kerja, orientasi pelayanan publik, kolaborasi tim, literasi TIK, dan sikap anti radikalisme pada studi kasus ASN.",
+    topics: [
+      "Pelayanan Publik",
+      "Jejaring Kerja",
+      "Sosial Budaya",
+      "Teknologi Informasi & Komunikasi",
+      "Profesionalisme & Anti Radikalisme",
+    ],
   },
 ];
 
-interface WalkthroughTab {
-  id: string;
+interface JourneyStep {
+  num: string;
   title: string;
   desc: string;
-  eyebrow: string;
-  headline: string;
-  rows: { label: string; detail: string; status: string; tone: "pass" | "warn" }[];
-  footnote: string;
+  metric: string;
 }
 
-const WALKTHROUGH_TABS: WalkthroughTab[] = [
+const JOURNEY_STEPS: JourneyStep[] = [
   {
-    id: "cat",
-    title: "Pengalaman ujian CAT yang tenang & fokus",
-    desc: "Mode Fokus menyembunyikan sidebar nomor agar Anda bisa berkonsentrasi penuh, sementara sisa waktu dan jawaban tetap tersimpan otomatis.",
-    eyebrow: "SIMULASI CAT BERSTANDAR BKN",
-    headline: "Sesi Tryout SKD · Paket Utama",
-    rows: [
-      { label: "TWK · Nasionalisme & Pilar Negara", detail: "30 soal · Terjawab 30", status: "Selesai", tone: "pass" },
-      { label: "TIU · Analogi, Silogisme & Figural", detail: "35 soal · Terjawab 32", status: "3 Ragu", tone: "warn" },
-      { label: "TKP · Pelayanan Publik & Jejaring Kerja", detail: "45 soal · Terjawab 45", status: "Selesai", tone: "pass" },
-    ],
-    footnote: "Auto-save aktif setiap perubahan jawaban · Shortcut: A–E, ←/→, R",
+    num: "01",
+    title: "Ukur posisi awal lewat simulasi CAT penuh",
+    desc: "Kerjakan 110 soal dalam 100 menit seperti ujian BKN asli. Mode Fokus menyembunyikan distraksi, lengkap dengan shortcut keyboard A–E dan auto-save.",
+    metric: "110 soal · 100 menit · Auto-save",
   },
   {
-    id: "pg",
-    title: "Evaluasi selisih passing grade per subtes",
-    desc: "Langsung ketahui subtes mana yang sudah aman dan bagian mana yang masih kurang poin dari ambang batas resmi.",
-    eyebrow: "HASIL & AMBANG BATAS SKD",
-    headline: "Ringkasan Skor Simulasi",
-    rows: [
-      { label: "TWK (Ambang Batas 65)", detail: "Skor 95 / 150", status: "+30 PG", tone: "pass" },
-      { label: "TIU (Ambang Batas 80)", detail: "Skor 115 / 175", status: "+35 PG", tone: "pass" },
-      { label: "TKP (Ambang Batas 166)", detail: "Skor 158 / 225", status: "-8 PG", tone: "warn" },
-    ],
-    footnote: "Total 368 / 550 · Rekomendasi: Latih ulang TKP Jejaring Kerja",
+    num: "02",
+    title: "Petakan selisih skor terhadap passing grade",
+    desc: "Selesai ujian, langsung terlihat subtes mana yang sudah aman dan topik mana yang masih menahan skor di bawah ambang batas 65 / 80 / 166.",
+    metric: "Rapor per subtes · Grafik tren · Ekspor PDF",
   },
   {
-    id: "drill",
-    title: "Ulangi soal salah & simpan butir sulit",
-    desc: "Tidak perlu mengulang 110 soal dari awal. Fokuskan waktu belajar hanya pada topik atau soal yang sebelumnya belum optimal.",
-    eyebrow: "DRILLING TERARAH",
-    headline: "Daftar Latihan Prioritas",
-    rows: [
-      { label: "Latih Soal Salah (Sesi Terakhir)", detail: "14 soal belum optimal", status: "Siap Latih", tone: "warn" },
-      { label: "Soal Tersimpan / Bookmark", detail: "Figural & Deret Angka", status: "Tersimpan", tone: "pass" },
-      { label: "Pembahasan & Video Topik", detail: "Materi terhubung per topik", status: "Tersedia", tone: "pass" },
+    num: "03",
+    title: "Drilling khusus soal salah sampai tuntas",
+    desc: "Tidak perlu mengulang semua soal dari awal. Fokuskan waktu belajar hanya pada butir yang keliru atau di-bookmark, lengkap dengan pembahasan dan video topik.",
+    metric: "Latih soal salah · Bookmark · Video materi",
+  },
+];
+
+interface MiniQuestion {
+  id: string;
+  subtest: "TWK" | "TIU" | "TKP";
+  topic: string;
+  prompt: string;
+  options: { key: "A" | "B" | "C" | "D" | "E"; text: string; score: number }[];
+  explanation: string;
+}
+
+const MINI_QUESTIONS: MiniQuestion[] = [
+  {
+    id: "twk-sample",
+    subtest: "TWK",
+    topic: "Integritas & Pilar Negara",
+    prompt:
+      "Seorang ASN menemukan rekan satu timnya menerima bingkisan bernilai besar dari vendor pengadaan agar proses evaluasi dipercepat. Sikap yang paling mencerminkan nilai integritas ASN adalah...",
+    options: [
+      { key: "A", text: "Membiarkannya karena bukan tanggung jawab langsung bidang Anda.", score: 0 },
+      { key: "B", text: "Mengingatkan rekan secara baik dan melaporkan potensi gratifikasi melalui kanal resmi instansi.", score: 5 },
+      { key: "C", text: "Meminta sebagian bingkisan agar masalah tidak perlu diperpanjang.", score: 0 },
+      { key: "D", text: "Membicarakannya di grup tidak resmi agar rekan lain ikut mengetahui.", score: 0 },
     ],
-    footnote: "Tersedia untuk Mode Santai tanpa timer maupun simulasi berwaktu",
+    explanation:
+      "Integritas ASN menuntut penolakan terhadap gratifikasi serta keberanian melapor melalui mekanisme resmi (UPG/whistleblowing) secara profesional.",
+  },
+  {
+    id: "tiu-sample",
+    subtest: "TIU",
+    topic: "Deret Angka",
+    prompt: "Tentukan angka berikutnya pada pola deret berikut: 4, 7, 13, 22, 34, ...",
+    options: [
+      { key: "A", text: "46", score: 0 },
+      { key: "B", text: "49", score: 5 },
+      { key: "C", text: "51", score: 0 },
+      { key: "D", text: "54", score: 0 },
+    ],
+    explanation:
+      "Selisih antar suku membentuk pola +3, +6, +9, +12, sehingga selisih berikutnya adalah +15. Maka 34 + 15 = 49.",
+  },
+  {
+    id: "tkp-sample",
+    subtest: "TKP",
+    topic: "Pelayanan Publik (Bobot 1–5)",
+    prompt:
+      "Saat jam layanan loket hampir tutup, seorang warga lansia datang dari luar kota dengan berkas yang kurang satu lembar fotokopi. Tindakan Anda adalah...",
+    options: [
+      { key: "A", text: "Memintanya kembali besok pagi karena jam layanan sudah hampir selesai.", score: 2 },
+      { key: "B", text: "Menjelaskan kekurangan berkas dengan ramah, membantu mengarahkan tempat fotokopi terdekat, dan tetap memproses berkasnya hari itu.", score: 5 },
+      { key: "C", text: "Menerima berkas seadanya lalu menundanya ke minggu depan.", score: 1 },
+      { key: "D", text: "Menjelaskan prosedur kelengkapan berkas dengan sopan agar ia bisa melengkapinya di kunjungan berikutnya.", score: 4 },
+    ],
+    explanation:
+      "Pada TKP Pelayanan Publik, poin maksimal (+5) diberikan pada respons yang empatik, solutif, ramah, dan tetap mematuhi prosedur resmi.",
+  },
+];
+
+const WORKSPACE_HIGHLIGHTS = [
+  {
+    title: "Mode Fokus & Navigasi Cepat",
+    desc: "Sembunyikan sidebar nomor saat butuh konsentrasi penuh, tandai soal ragu-ragu, dan pindah nomor seketika.",
+  },
+  {
+    title: "Rapor Passing Grade & Cetak PDF",
+    desc: "Pantau tren kenaikan skor antar sesi dan simpan rapor evaluasi lengkap untuk bahan belajar mandiri.",
+  },
+  {
+    title: "Sinkron Lintas Perangkat",
+    desc: "Mulai latihan dari laptop, lanjutkan review soal tersimpan atau drilling topik dari ponsel kapan saja.",
   },
 ];
 
@@ -100,7 +194,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Apakah saya bisa langsung mencoba sebelum membuat akun?",
-    a: "Bisa. Klik tombol Coba Simulasi untuk membuka workspace latihan secara langsung. Jika ingin menyimpan riwayat lintas perangkat, Anda dapat mendaftar gratis kapan saja.",
+    a: "Bisa. Anda dapat langsung menekan Coba Tanpa Daftar untuk membuka workspace latihan, atau mencoba 3 contoh soal interaktif langsung di halaman ini. Daftar gratis kapan saja untuk menyimpan riwayat lintas perangkat.",
   },
   {
     q: "Apa bedanya Tryout SKD, Latihan Subtes, dan Drilling Topik?",
@@ -111,26 +205,93 @@ const FAQ_ITEMS = [
     a: "Setelah menyelesaikan sesi, Anda bisa langsung menekan tombol Latih Soal Salah untuk mengerjakan ulang butir yang keliru saja, atau menandai soal penting dengan Bookmark untuk dipelajari lagi dari menu Soal Tersimpan.",
   },
   {
-    q: "Apakah progres ujian tetap aman jika saya keluar di tengah pengerjaan?",
-    a: "Setiap jawaban dan sisa waktu tersimpan otomatis. Selama sesi belum diselesaikan, Anda bisa melanjutkannya kapan saja dari halaman utama.",
+    q: "Apakah progres ujian tetap aman jika koneksi terputus atau halaman ditutup?",
+    a: "Setiap jawaban dan sisa waktu tersimpan otomatis setiap kali Anda memilih opsi. Selama sesi belum diselesaikan, Anda bisa melanjutkannya kembali dari halaman utama.",
+  },
+  {
+    q: "Apakah UjianASN nyaman digunakan di HP maupun laptop?",
+    a: "Ya. Tampilan ujian, navigasi nomor soal, serta papan skor dirancang responsif untuk layar ponsel maupun desktop, lengkap dengan dukungan Mode Malam untuk belajar larut malam.",
   },
 ];
 
 export function LandingView({ onTryDemo }: { onTryDemo: () => void }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<string>(WALKTHROUGH_TABS[0].id);
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const mode = useThemeMode();
+  const isDark = mode === "dark";
 
-  const selectedTab =
-    WALKTHROUGH_TABS.find((t) => t.id === activeTab) ?? WALKTHROUGH_TABS[0];
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeSubtest, setActiveSubtest] = useState<"TWK" | "TIU" | "TKP">("TWK");
+  const [activeMiniIndex, setActiveMiniIndex] = useState<number>(0);
+  const [miniAnswers, setMiniAnswers] = useState<Record<string, "A" | "B" | "C" | "D" | "E">>({});
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 18);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root || typeof IntersectionObserver === "undefined") return;
+    const targets = Array.from(root.querySelectorAll<HTMLElement>("[data-reveal]"));
+    if (targets.length === 0) return;
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReduced) {
+      targets.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -32px 0px" }
+    );
+
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  const selectedCurriculum =
+    CURRICULUM.find((item) => item.id === activeSubtest) ?? CURRICULUM[0];
+  const currentMini = MINI_QUESTIONS[activeMiniIndex] ?? MINI_QUESTIONS[0];
+  const selectedMiniKey = miniAnswers[currentMini.id];
+  const selectedMiniOption = currentMini.options.find((o) => o.key === selectedMiniKey);
+  const answeredCount = Object.keys(miniAnswers).length;
 
   const handleRegister = () => router.push("/profile?mode=register");
   const handleLogin = () => router.push("/profile");
 
+  const handleSelectMiniOption = (key: "A" | "B" | "C" | "D" | "E") => {
+    setMiniAnswers((prev) => ({ ...prev, [currentMini.id]: key }));
+  };
+
+  const handleResetMini = () => {
+    setMiniAnswers({});
+    setActiveMiniIndex(0);
+  };
+
   return (
-    <div className="guild-landing">
-      <header className="guild-header">
-        <div className="guild-container guild-header-inner">
+    <div ref={pageRef} className="guild-landing">
+      <a href="#main-content" className="lp-skip-link">
+        Langsung ke konten utama
+      </a>
+
+      <header className={`lp-header${isScrolled ? " is-scrolled" : ""}`}>
+        <div className="guild-container lp-header-inner">
           <Link href="/" className="guild-brand">
             <span className="guild-brand-mark" aria-hidden="true">
               <img src="/ujianasn-icon.svg" alt="" width={30} height={30} />
@@ -138,292 +299,548 @@ export function LandingView({ onTryDemo }: { onTryDemo: () => void }) {
             <span>UjianASN</span>
           </Link>
 
-          <nav className="guild-nav" aria-label="Navigasi Utama">
-            <a href="#format-skd" className="guild-nav-link">
-              Format SKD
+          <nav className="lp-nav" aria-label="Navigasi Utama">
+            <a href="#kurikulum" className="lp-nav-link">
+              Kurikulum SKD
             </a>
-            <a href="#fitur" className="guild-nav-link">
-              Fitur
+            <a href="#cara-belajar" className="lp-nav-link">
+              Cara Belajar
             </a>
-            <a href="#faq" className="guild-nav-link">
+            <a href="#coba-soal" className="lp-nav-link">
+              Coba Soal
+            </a>
+            <a href="#faq" className="lp-nav-link">
               FAQ
             </a>
           </nav>
 
-          <div className="guild-header-actions">
-            <ThemeToggleButton size="small" />
+          <div className="lp-header-actions">
             <button
               type="button"
-              className="guild-btn-ghost guild-btn-sm"
+              className="lp-icon-btn"
+              onClick={toggleThemeMode}
+              aria-label={isDark ? "Aktifkan mode terang" : "Aktifkan mode malam"}
+              title={isDark ? "Ganti ke Mode Terang" : "Ganti ke Mode Malam"}
+            >
+              {isDark ? <IconSun size={18} stroke={1.85} /> : <IconMoon size={18} stroke={1.85} />}
+            </button>
+
+            <button
+              type="button"
+              className="lp-text-action lp-desktop-only"
               onClick={handleLogin}
             >
               Masuk
             </button>
+
             <button
               type="button"
-              className="guild-btn-primary guild-btn-sm"
+              className="guild-btn-primary guild-btn-sm lp-desktop-only"
               onClick={handleRegister}
             >
-              Daftar Gratis
+              Mulai Gratis
             </button>
+
+            <button
+              type="button"
+              className="lp-icon-btn lp-mobile-menu-btn"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="lp-mobile-drawer"
+              aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+            >
+              {mobileMenuOpen ? <IconX size={20} stroke={1.85} /> : <IconMenu2 size={20} stroke={1.85} />}
+            </button>
+          </div>
+        </div>
+
+        <div
+          id="lp-mobile-drawer"
+          className={`lp-mobile-drawer${mobileMenuOpen ? " is-open" : ""}`}
+        >
+          <div className="lp-mobile-drawer-inner guild-container">
+            <nav className="lp-mobile-nav" aria-label="Navigasi Mobile">
+              <a
+                href="#kurikulum"
+                className="lp-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Kurikulum SKD
+              </a>
+              <a
+                href="#cara-belajar"
+                className="lp-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Cara Belajar
+              </a>
+              <a
+                href="#coba-soal"
+                className="lp-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Coba Soal
+              </a>
+              <a
+                href="#faq"
+                className="lp-mobile-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                FAQ
+              </a>
+            </nav>
+            <div className="lp-mobile-cta">
+              <button
+                type="button"
+                className="guild-btn-secondary"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleLogin();
+                }}
+              >
+                Masuk
+              </button>
+              <button
+                type="button"
+                className="guild-btn-primary"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleRegister();
+                }}
+              >
+                Mulai Gratis
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
-      <main>
-        <section className="guild-hero">
-          <div className="guild-container guild-hero-grid">
-            <div>
-              <h1 className="guild-display guild-h1">
-                Persiapan SKD yang <em>terukur</em> untuk tembus passing grade.
+      <main id="main-content">
+        {/* 1. Above-the-fold Hero */}
+        <section className="lp-hero">
+          <div className="guild-container lp-hero-grid">
+            <div className="lp-hero-copy">
+              <h1 className="guild-display lp-h1">
+                Tembus passing grade SKD dengan latihan yang <em>terarah</em>.
               </h1>
-              <p className="guild-hero-lead">
-                Latihan 110 soal TWK, TIU, dan TKP dalam simulasi CAT berdurasi 100
-                menit lengkap dengan pemetaan ambang batas, pembahasan soal, dan
-                drilling topik lemah.
+              <p className="lp-hero-lead">
+                Platform simulasi CAT BKN 110 soal TWK, TIU, dan TKP berdurasi 100
+                menit. Pahami posisi skor Anda sejak hari pertama, lalu perbaiki
+                topik yang lemah secara sistematis.
               </p>
 
-              <div className="guild-cta-row">
+              <div className="lp-cta-row">
                 <button
                   type="button"
-                  className="guild-btn-primary"
+                  className="guild-btn-primary lp-cta-primary"
                   onClick={handleRegister}
                 >
-                  <span>Daftar Gratis</span>
-                  <ArrowRightOutlined style={{ fontSize: 12 }} />
+                  <span>Mulai Tryout Gratis</span>
+                  <IconArrowRight size={15} stroke={2} className="lp-cta-arrow" />
                 </button>
                 <button
                   type="button"
-                  className="guild-btn-secondary"
+                  className="lp-cta-secondary"
                   onClick={onTryDemo}
                 >
-                  <PlayCircleOutlined />
-                  <span>Coba Simulasi</span>
+                  <IconPlayerPlay size={16} stroke={1.9} />
+                  <span>Coba Tanpa Daftar</span>
                 </button>
               </div>
 
-              <p className="guild-hero-note">
-                Langsung bisa dicoba tanpa kartu kredit · Progres tersimpan otomatis
+              <div className="lp-proof-row" aria-label="Ringkasan jaminan">
+                <span>
+                  <IconCircleCheck size={15} stroke={2} style={{ color: "var(--g-forest)" }} />
+                  Standar BKN 110 Soal
+                </span>
+                <span>
+                  <IconCircleCheck size={15} stroke={2} style={{ color: "var(--g-forest)" }} />
+                  Gratis tanpa kartu kredit
+                </span>
+                <span>
+                  <IconCircleCheck size={15} stroke={2} style={{ color: "var(--g-forest)" }} />
+                  Progres auto-save
+                </span>
+              </div>
+            </div>
+
+            <div className="lp-hero-visual">
+              <div className="lp-illustration-wrap">
+                <Image
+                  src="/images/hero-lms-study.jpg"
+                  alt="Ilustrasi calon ASN berlatih simulasi CAT SKD CPNS di laptop dengan grafik progres dan tanda centang kelulusan"
+                  width={1200}
+                  height={900}
+                  priority
+                  className="lp-illustration-img"
+                />
+              </div>
+
+              <div className="lp-score-pill" aria-label="Contoh ringkasan skor lulus passing grade">
+                <div className="lp-score-pill-head">
+                  <span className="lp-score-dot" aria-hidden="true" />
+                  <span>Simulasi CAT · Lulus Passing Grade</span>
+                </div>
+                <div className="lp-score-metrics tabular-nums">
+                  <div>
+                    <span className="lp-metric-label">TWK</span>
+                    <strong>95</strong>
+                    <span className="lp-metric-pg">/65</span>
+                  </div>
+                  <div>
+                    <span className="lp-metric-label">TIU</span>
+                    <strong>115</strong>
+                    <span className="lp-metric-pg">/80</span>
+                  </div>
+                  <div>
+                    <span className="lp-metric-label">TKP</span>
+                    <strong>178</strong>
+                    <span className="lp-metric-pg">/166</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Interactive SKD Curriculum Explorer */}
+        <section id="kurikulum" className="guild-section guild-section-alt">
+          <div className="guild-container" data-reveal="">
+            <div className="lp-curriculum-head">
+              <div>
+                <span className="guild-kicker">Kurikulum Resmi SKD CPNS</span>
+                <h2 className="guild-display guild-h2">
+                  Semua subtes dan ambang batas BKN dalam satu alur belajar.
+                </h2>
+              </div>
+              <p className="guild-section-lead">
+                Pilih subtes di bawah untuk melihat rincian jumlah soal, aturan
+                bobot nilai, serta cakupan topik yang tersedia di bank soal.
               </p>
             </div>
 
-            <div className="guild-showcase-stage">
-              <div className="guild-showcase-frame">
-                <div className="guild-showcase-bar">
-                  <div className="guild-showcase-dots" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                  <span className="guild-showcase-url">ujianasn.web.id</span>
-                  <span style={{ width: 28 }} aria-hidden="true" />
+            <div className="lp-subtest-tabs" role="tablist" aria-label="Pilih subtes SKD">
+              {CURRICULUM.map((item) => {
+                const isActive = item.id === activeSubtest;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`lp-subtest-tab${isActive ? " is-active" : ""}`}
+                    onClick={() => setActiveSubtest(item.id)}
+                  >
+                    <div className="lp-subtest-tab-top">
+                      <span className="lp-subtest-code">{item.code}</span>
+                      <span className="lp-subtest-pg tabular-nums">PG {item.pg}</span>
+                    </div>
+                    <span className="lp-subtest-name">{item.name}</span>
+                    <span className="lp-subtest-count tabular-nums">{item.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              key={selectedCurriculum.id}
+              className="lp-curriculum-panel lp-panel-enter"
+              role="tabpanel"
+            >
+              <div className="lp-curriculum-detail">
+                <div className="lp-curriculum-meta-row">
+                  <span className="lp-pill-badge">{selectedCurriculum.count}</span>
+                  <span className="lp-pill-badge">{selectedCurriculum.scoring}</span>
+                  <span className="lp-pill-badge lp-pill-pass tabular-nums">
+                    Ambang Batas {selectedCurriculum.pg} / {selectedCurriculum.maxScore}
+                  </span>
                 </div>
+                <h3 className="guild-display lp-curriculum-title">
+                  {selectedCurriculum.name}
+                </h3>
+                <p className="lp-curriculum-summary">{selectedCurriculum.summary}</p>
+
+                <div className="lp-pg-meter" aria-label={`Ambang batas ${selectedCurriculum.pg} dari ${selectedCurriculum.maxScore}`}>
+                  <div className="lp-pg-meter-labels tabular-nums">
+                    <span>Target Minimum Lulus</span>
+                    <strong>
+                      {selectedCurriculum.pg} poin ({Math.round((selectedCurriculum.pg / selectedCurriculum.maxScore) * 100)}%)
+                    </strong>
+                  </div>
+                  <div className="lp-pg-track">
+                    <div
+                      className="lp-pg-fill"
+                      style={{
+                        width: `${Math.round((selectedCurriculum.pg / selectedCurriculum.maxScore) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="lp-curriculum-topics">
+                <span className="lp-topics-heading">Cakupan Materi & Drilling Topik</span>
+                <ul className="lp-topic-list">
+                  {selectedCurriculum.topics.map((topic) => (
+                    <li key={topic} className="lp-topic-chip">
+                      <IconCircleCheck size={16} stroke={2} style={{ color: "var(--g-accent)", flexShrink: 0 }} />
+                      <span>{topic}</span>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="lp-inline-link"
+                  onClick={onTryDemo}
+                >
+                  <span>Buka latihan {selectedCurriculum.code} sekarang</span>
+                  <IconArrowRight size={14} stroke={2} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Problem -> Solution & 3-Step LMS Learning Journey */}
+        <section id="cara-belajar" className="guild-section">
+          <div className="guild-container" data-reveal="">
+            <div className="guild-section-head">
+              <span className="guild-kicker">Cara Belajar yang Terukur</span>
+              <h2 className="guild-display guild-h2">
+                Berhenti mengulang tryout secara acak. Fokus ke titik lemah Anda.
+              </h2>
+              <p className="guild-section-lead">
+                Banyak peserta gagal bukan karena kurang berlatih, tetapi karena
+                tidak memetakan topik mana yang terus menggerus poin. Di UjianASN,
+                setiap sesi berlanjut menjadi rencana perbaikan yang jelas.
+              </p>
+            </div>
+
+            <div className="lp-journey-grid">
+              <div className="lp-journey-visual">
+                <div className="lp-illustration-wrap lp-illustration-ivory">
+                  <Image
+                    src="/images/lms-journey.jpg"
+                    alt="Ilustrasi alur belajar 3 langkah: simulasi berwaktu, evaluasi grafik skor, dan pencapaian passing grade"
+                    width={1200}
+                    height={900}
+                    className="lp-illustration-img"
+                  />
+                </div>
+              </div>
+
+              <ol className="lp-steps-list">
+                {JOURNEY_STEPS.map((step) => (
+                  <li key={step.num} className="lp-step-item">
+                    <span className="lp-step-num tabular-nums">{step.num}</span>
+                    <div className="lp-step-body">
+                      <h3 className="guild-display lp-step-title">{step.title}</h3>
+                      <p className="lp-step-desc">{step.desc}</p>
+                      <span className="lp-step-metric">{step.metric}</span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Interactive Mini-CAT Teaser */}
+        <section id="coba-soal" className="guild-section guild-section-alt">
+          <div className="guild-container" data-reveal="">
+            <div className="lp-mini-grid">
+              <div className="lp-mini-intro">
+                <span className="guild-kicker">Coba Langsung · Interaktif</span>
+                <h2 className="guild-display guild-h2">
+                  Rasakan pengalaman soal & pembahasan CAT sekarang.
+                </h2>
+                <p className="guild-section-lead">
+                  Uji 3 contoh soal singkat (TWK, TIU, dan TKP) langsung di sini.
+                  Klik salah satu opsi untuk melihat penilaian bobot BKN serta
+                  pembahasan instannya.
+                </p>
+
+                <div className="lp-mini-progress-box">
+                  <div className="lp-mini-progress-meta tabular-nums">
+                    <span>Progres Mini-Tryout</span>
+                    <strong>{answeredCount} / {MINI_QUESTIONS.length} terjawab</strong>
+                  </div>
+                  <div className="lp-pg-track">
+                    <div
+                      className="lp-pg-fill lp-pg-fill-forest"
+                      style={{
+                        width: `${Math.round((answeredCount / MINI_QUESTIONS.length) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="lp-mini-actions">
+                  <button
+                    type="button"
+                    className="guild-btn-primary"
+                    onClick={onTryDemo}
+                  >
+                    <span>Lanjut ke 110 Soal Penuh</span>
+                    <IconArrowRight size={14} stroke={2} />
+                  </button>
+                  {answeredCount > 0 && (
+                    <button
+                      type="button"
+                      className="lp-text-action"
+                      onClick={handleResetMini}
+                    >
+                      <IconRefresh size={14} stroke={2} style={{ marginRight: 6 }} />
+                      Ulangi contoh
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="lp-mini-card">
+                <div className="lp-mini-tabs" role="tablist" aria-label="Pilih contoh soal">
+                  {MINI_QUESTIONS.map((q, idx) => {
+                    const isCurrent = idx === activeMiniIndex;
+                    const isDone = Boolean(miniAnswers[q.id]);
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isCurrent}
+                        className={`lp-mini-tab${isCurrent ? " is-active" : ""}${isDone ? " is-done" : ""}`}
+                        onClick={() => setActiveMiniIndex(idx)}
+                      >
+                        <span>
+                          {idx + 1}. {q.subtest}
+                        </span>
+                        {isDone && (
+                          <IconCircleCheckFilled
+                            aria-hidden="true"
+                            size={15}
+                            style={{ color: "var(--g-forest)" }}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div key={currentMini.id} className="lp-mini-body lp-panel-enter">
+                  <div className="lp-mini-topic">{currentMini.topic}</div>
+                  <p className="lp-mini-prompt">{currentMini.prompt}</p>
+
+                  <div className="lp-mini-options" role="radiogroup" aria-label="Pilihan jawaban">
+                    {currentMini.options.map((opt) => {
+                      const isChosen = selectedMiniKey === opt.key;
+                      const isAnswered = Boolean(selectedMiniKey);
+                      const isOptimal = opt.score === 5;
+                      let stateClass = "";
+                      if (isAnswered) {
+                        if (isOptimal) stateClass = " is-correct";
+                        else if (isChosen) stateClass = " is-wrong";
+                      }
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={isChosen}
+                          className={`lp-mini-option${isChosen ? " is-chosen" : ""}${stateClass}`}
+                          onClick={() => handleSelectMiniOption(opt.key)}
+                        >
+                          <span className="lp-option-key">{opt.key}</span>
+                          <span className="lp-option-text">{opt.text}</span>
+                          {isAnswered && (isOptimal || isChosen) && (
+                            <span className="lp-option-score tabular-nums">
+                              +{opt.score}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {selectedMiniOption && (
+                    <div className="lp-mini-feedback lp-panel-enter" role="status">
+                      <div className="lp-mini-feedback-head">
+                        {selectedMiniOption.score === 5 ? (
+                          <>
+                            <IconCircleCheckFilled size={16} style={{ color: "var(--g-forest)", flexShrink: 0 }} />
+                            <span>
+                              Tepat! Poin maksimal (+5) untuk soal {currentMini.subtest}.
+                            </span>
+                          </>
+                        ) : currentMini.subtest === "TKP" ? (
+                          <>
+                            <IconCircleCheckFilled size={16} style={{ color: "var(--g-accent)", flexShrink: 0 }} />
+                            <span>
+                              Opsi {selectedMiniOption.key} bernilai +{selectedMiniOption.score}. Pilihan optimal bernilai +5.
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <IconCircleXFilled size={16} style={{ color: "var(--g-accent)", flexShrink: 0 }} />
+                            <span>
+                              Belum tepat (+0). Jawaban benar ditandai hijau (+5).
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <p className="lp-mini-explanation">{currentMini.explanation}</p>
+                      {activeMiniIndex < MINI_QUESTIONS.length - 1 && (
+                        <button
+                          type="button"
+                          className="lp-inline-link"
+                          onClick={() => setActiveMiniIndex((i) => i + 1)}
+                        >
+                          <span>Lanjut ke contoh {MINI_QUESTIONS[activeMiniIndex + 1].subtest}</span>
+                          <IconArrowRight size={14} stroke={2} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 5. Real Workspace Preview (Clean single surface, no double chrome wrapper) */}
+        <section className="guild-section">
+          <div className="guild-container" data-reveal="">
+            <div className="guild-section-head">
+              <span className="guild-kicker">Ruang Belajar UjianASN</span>
+              <h2 className="guild-display guild-h2">
+                Antarmuka tenang yang dirancang untuk fokus mengerjakan 110 soal.
+              </h2>
+            </div>
+
+            <div className="lp-workspace-showcase">
+              <div className="lp-workspace-media">
                 <Image
                   src="/images/dashboard-light.png"
-                  alt="Pratinjau Dashboard Persiapan CPNS UjianASN Mode Terang"
+                  alt="Tampilan workspace dashboard persiapan CPNS UjianASN mode terang"
                   width={1280}
                   height={800}
-                  priority
                   className="guild-showcase-img guild-img-light"
                 />
                 <Image
                   src="/images/dashboard-dark.png"
-                  alt="Pratinjau Dashboard Persiapan CPNS UjianASN Mode Malam"
+                  alt="Tampilan workspace dashboard persiapan CPNS UjianASN mode malam"
                   width={1280}
                   height={800}
                   className="guild-showcase-img guild-img-dark"
                 />
               </div>
-            </div>
-          </div>
-        </section>
 
-        <section id="format-skd" className="guild-spec-band" aria-label="Format Resmi SKD BKN">
-          <div className="guild-container guild-spec-grid">
-            {[
-              {
-                label: "TWK",
-                value: "30 Soal · PG 65",
-                desc: "Tes Wawasan Kebangsaan",
-              },
-              {
-                label: "TIU",
-                value: "35 Soal · PG 80",
-                desc: "Verbal, Numerik & Figural",
-              },
-              {
-                label: "TKP",
-                value: "45 Soal · PG 166",
-                desc: "Skala bobot jawaban 1–5",
-              },
-              {
-                label: "CAT BKN",
-                value: "110 Soal · 100 Menit",
-                desc: "Total passing grade dasar 311",
-              },
-            ].map((item) => (
-              <div key={item.label} className="guild-spec-item">
-                <span className="guild-spec-label">{item.label}</span>
-                <span className="guild-spec-value tabular-nums">{item.value}</span>
-                <span className="guild-spec-desc">{item.desc}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section id="fitur" className="guild-section">
-          <div className="guild-container">
-            <div className="guild-section-head">
-              <h2 className="guild-display guild-h2">
-                Satu alur latihan dari simulasi hingga perbaikan skor.
-              </h2>
-              <p className="guild-section-lead">
-                Dirancang agar calon peserta CPNS tidak hanya mengulang tryout secara
-                acak, tetapi tahu persis bagian mana yang perlu dinaikkan poinnya.
-              </p>
-            </div>
-
-            <div className="guild-pillars-grid">
-              {PILLARS.map((pillar) => (
-                <article key={pillar.tag} className="guild-pillar-card">
-                  <div>
-                    <span className="guild-pillar-num">{pillar.tag}</span>
-                    <h3 className="guild-display guild-pillar-title">{pillar.title}</h3>
-                    <p className="guild-pillar-desc">{pillar.desc}</p>
+              <div className="lp-workspace-highlights">
+                {WORKSPACE_HIGHLIGHTS.map((item) => (
+                  <div key={item.title} className="lp-highlight-item">
+                    <h3 className="lp-highlight-title">{item.title}</h3>
+                    <p className="lp-highlight-desc">{item.desc}</p>
                   </div>
-                  <div className="guild-pillar-meta">
-                    <CheckCircleOutlined style={{ color: "var(--g-accent)" }} />
-                    <span>{pillar.meta}</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="guild-section guild-section-alt">
-          <div className="guild-container">
-            <div className="guild-section-head">
-              <h2 className="guild-display guild-h2">
-                Angka nyata yang menjadi acuan di hari ujian.
-              </h2>
-            </div>
-
-            <div className="guild-stats-grid">
-              {[
-                {
-                  num: "110",
-                  label: "Butir soal per paket simulasi penuh sesuai komposisi TWK, TIU, dan TKP.",
-                },
-                {
-                  num: "100",
-                  label: "Menit waktu pengerjaan aktif dengan indikator peringatan saat waktu menipis.",
-                },
-                {
-                  num: "311",
-                  label: "Total passing grade dasar gabungan (65 TWK, 80 TIU, dan 166 TKP).",
-                },
-                {
-                  num: "3 Mode",
-                  label: "Tryout CAT Penuh, Latihan Subtes, dan Drilling Topik dengan pembahasan lengkap.",
-                },
-              ].map((stat) => (
-                <div key={stat.num} className="guild-stat-card">
-                  <div className="guild-stat-num tabular-nums">{stat.num}</div>
-                  <p className="guild-stat-label">{stat.label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="guild-section">
-          <div className="guild-container">
-            <div className="guild-section-head">
-              <h2 className="guild-display guild-h2">
-                Dibuat untuk ritme latihan calon ASN yang serius.
-              </h2>
-            </div>
-
-            <div className="guild-walkthrough-grid">
-              <div className="guild-tab-list" role="tablist" aria-label="Keunggulan UjianASN">
-                {WALKTHROUGH_TABS.map((tab) => {
-                  const active = tab.id === selectedTab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      className={`guild-tab-btn${active ? " is-active" : ""}`}
-                      onClick={() => setActiveTab(tab.id)}
-                    >
-                      <span className="guild-tab-title">{tab.title}</span>
-                      <span className="guild-tab-desc">{tab.desc}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="guild-preview-panel" role="tabpanel">
-                <div className="guild-preview-inner">
-                  <span className="guild-kicker" style={{ marginBottom: 6 }}>
-                    {selectedTab.eyebrow}
-                  </span>
-                  <div
-                    style={{
-                      fontSize: 18,
-                      fontWeight: 700,
-                      color: "var(--g-ink)",
-                      marginBottom: 14,
-                    }}
-                  >
-                    {selectedTab.headline}
-                  </div>
-
-                  <div>
-                    {selectedTab.rows.map((row) => (
-                      <div key={row.label} className="guild-preview-row">
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 14,
-                              fontWeight: 600,
-                              color: "var(--g-ink)",
-                            }}
-                          >
-                            {row.label}
-                          </div>
-                          <div
-                            className="tabular-nums"
-                            style={{ fontSize: 12.5, color: "var(--g-ink-soft)" }}
-                          >
-                            {row.detail}
-                          </div>
-                        </div>
-                        <span
-                          className={
-                            row.tone === "pass" ? "guild-badge-pass" : "guild-badge-warn"
-                          }
-                        >
-                          {row.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div
-                    style={{
-                      marginTop: 16,
-                      paddingTop: 12,
-                      borderTop: "1px dashed var(--g-line)",
-                      fontSize: 12.5,
-                      color: "var(--g-ink-muted)",
-                    }}
-                  >
-                    {selectedTab.footnote}
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
           </div>
@@ -431,13 +848,14 @@ export function LandingView({ onTryDemo }: { onTryDemo: () => void }) {
 
         {/* 6. FAQ Accordion */}
         <section id="faq" className="guild-section guild-section-alt">
-          <div className="guild-container guild-faq-grid">
+          <div className="guild-container guild-faq-grid" data-reveal="">
             <div>
+              <span className="guild-kicker">Tanya Jawab</span>
               <h2 className="guild-display guild-h2">
                 Pertanyaan yang sering diajukan.
               </h2>
               <p className="guild-section-lead">
-                Semua informasi dasar mengenai format simulasi, penyimpanan progres,
+                Semua hal penting tentang format simulasi, penyimpanan progres,
                 dan cara latihan di UjianASN.
               </p>
             </div>
@@ -451,21 +869,25 @@ export function LandingView({ onTryDemo }: { onTryDemo: () => void }) {
                       type="button"
                       className="guild-faq-trigger"
                       aria-expanded={isOpen}
+                      aria-controls={`faq-panel-${idx}`}
                       onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                     >
                       <span>{item.q}</span>
                       <span
                         aria-hidden="true"
-                        style={{
-                          fontSize: 13,
-                          color: "var(--g-ink-muted)",
-                          flexShrink: 0,
-                        }}
+                        className={`lp-faq-icon${isOpen ? " is-open" : ""}`}
                       >
-                        {isOpen ? <MinusOutlined /> : <PlusOutlined />}
+                        <IconPlus size={16} stroke={2} />
                       </span>
                     </button>
-                    {isOpen && <p className="guild-faq-answer">{item.a}</p>}
+                    <div
+                      id={`faq-panel-${idx}`}
+                      className={`lp-faq-collapse${isOpen ? " is-open" : ""}`}
+                    >
+                      <div className="lp-faq-collapse-inner">
+                        <p className="guild-faq-answer">{item.a}</p>
+                      </div>
+                    </div>
                   </div>
                 );
               })}
@@ -473,16 +895,17 @@ export function LandingView({ onTryDemo }: { onTryDemo: () => void }) {
           </div>
         </section>
 
+        {/* 7. Final Risk-Reversal CTA */}
         <section className="guild-section">
-          <div className="guild-container">
+          <div className="guild-container" data-reveal="">
             <div className="guild-closing-card">
               <div>
                 <h2 className="guild-display guild-h2" style={{ marginBottom: 4 }}>
                   Siap mengukur kesiapan SKD Anda hari ini?
                 </h2>
                 <p className="guild-closing-sub">
-                  Buat akun gratis untuk menyimpan riwayat lintas perangkat, atau coba
-                  simulasi CAT secara langsung sekarang.
+                  Daftar gratis untuk menyimpan riwayat lintas perangkat, atau
+                  langsung mulai simulasi CAT tanpa perlu membuat akun terlebih dahulu.
                 </p>
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
@@ -491,15 +914,15 @@ export function LandingView({ onTryDemo }: { onTryDemo: () => void }) {
                   className="guild-btn-inverse"
                   onClick={handleRegister}
                 >
-                  <span>Daftar Gratis</span>
-                  <ArrowRightOutlined style={{ fontSize: 12 }} />
+                  <span>Mulai Tryout Gratis</span>
+                  <IconArrowRight size={14} stroke={2} />
                 </button>
                 <button
                   type="button"
                   className="guild-btn-closing-secondary"
                   onClick={onTryDemo}
                 >
-                  Coba Simulasi
+                  Coba Tanpa Daftar
                 </button>
               </div>
             </div>
@@ -509,8 +932,13 @@ export function LandingView({ onTryDemo }: { onTryDemo: () => void }) {
 
       <footer className="guild-footer">
         <div className="guild-container guild-footer-inner">
-          <span>© {new Date().getFullYear()} UjianASN · Simulasi CAT SKD CPNS</span>
+          <div className="lp-footer-brand">
+            <img src="/ujianasn-icon.svg" alt="" width={22} height={22} />
+            <span>© {new Date().getFullYear()} UjianASN · Simulasi CAT SKD CPNS</span>
+          </div>
           <div className="guild-footer-links">
+            <a href="#kurikulum">Kurikulum</a>
+            <a href="#coba-soal">Coba Soal</a>
             <Link href="/privacy">Kebijakan Privasi</Link>
             <Link href="/terms">Syarat &amp; Ketentuan</Link>
           </div>

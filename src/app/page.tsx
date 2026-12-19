@@ -17,34 +17,31 @@ import {
   Input,
   Drawer,
   Card,
-  Progress,
-  Row,
-  Col,
   Spin,
 } from "antd";
 import {
-  DashboardOutlined,
-  PlayCircleOutlined,
-  ClockCircleOutlined,
-  CheckCircleOutlined,
-  DeleteOutlined,
-  SafetyCertificateOutlined,
-  BulbOutlined,
-  TeamOutlined,
-  HistoryOutlined,
-  FileTextOutlined,
-  AppstoreOutlined,
-  BarChartOutlined,
-  UserOutlined,
-  SettingOutlined,
-  LineChartOutlined,
-  LockOutlined,
-  KeyOutlined,
-  BookOutlined,
-  MenuOutlined,
-  YoutubeOutlined,
-  RedoOutlined,
-} from "@ant-design/icons";
+  IconLayoutDashboard as DashboardOutlined,
+  IconPlayerPlay as PlayCircleOutlined,
+  IconClock as ClockCircleOutlined,
+  IconCircleCheck as CheckCircleOutlined,
+  IconTrash as DeleteOutlined,
+  IconShieldCheck as SafetyCertificateOutlined,
+  IconBulb as BulbOutlined,
+  IconUsers as TeamOutlined,
+  IconHistory as HistoryOutlined,
+  IconFileText as FileTextOutlined,
+  IconLayoutGrid as AppstoreOutlined,
+  IconChartBar as BarChartOutlined,
+  IconUser as UserOutlined,
+  IconSettings as SettingOutlined,
+  IconChartLine as LineChartOutlined,
+  IconLock as LockOutlined,
+  IconKey as KeyOutlined,
+  IconBookmark as BookOutlined,
+  IconMenu2 as MenuOutlined,
+  IconVideo as YoutubeOutlined,
+  IconRotateClockwise as RedoOutlined,
+} from "@tabler/icons-react";
 import { ProgressAnalytics } from "@/components/ProgressAnalytics";
 import { ThemeToggleButton } from "@/components/ThemeProviderShell";
 import { LandingView } from "@/components/LandingView";
@@ -61,7 +58,6 @@ import { countPackageSubtests } from "@/lib/packages";
 import {
   OFFICIAL_SKD_CONFIG,
   SUBTEST_COLORS,
-  SUBTEST_HEX,
   evaluateSession,
   formatTime,
 } from "@/lib/scoring";
@@ -95,14 +91,14 @@ const NAV_ITEMS: Array<{
   label: string;
   icon: React.ReactNode;
 }> = [
-  { key: "dashboard", label: "Dashboard", icon: <DashboardOutlined /> },
-  { key: "tryout", label: "Tryout SKD", icon: <FileTextOutlined /> },
-  { key: "subtest", label: "Latihan Subtes", icon: <AppstoreOutlined /> },
-  { key: "drilling", label: "Drilling Topik", icon: <BulbOutlined /> },
-  { key: "videos", label: "Video Materi", icon: <YoutubeOutlined /> },
-  { key: "bookmarks", label: "Soal Tersimpan", icon: <BookOutlined /> },
-  { key: "analytics", label: "Progres & Analitik", icon: <LineChartOutlined /> },
-  { key: "history", label: "Riwayat & Evaluasi", icon: <HistoryOutlined /> },
+  { key: "dashboard", label: "Dashboard", icon: <DashboardOutlined size={17} stroke={1.85} /> },
+  { key: "tryout", label: "Tryout SKD", icon: <FileTextOutlined size={17} stroke={1.85} /> },
+  { key: "subtest", label: "Latihan Subtes", icon: <AppstoreOutlined size={17} stroke={1.85} /> },
+  { key: "drilling", label: "Drilling Topik", icon: <BulbOutlined size={17} stroke={1.85} /> },
+  { key: "videos", label: "Video Materi", icon: <YoutubeOutlined size={17} stroke={1.85} /> },
+  { key: "bookmarks", label: "Soal Tersimpan", icon: <BookOutlined size={17} stroke={1.85} /> },
+  { key: "analytics", label: "Progres & Analitik", icon: <LineChartOutlined size={17} stroke={1.85} /> },
+  { key: "history", label: "Riwayat & Evaluasi", icon: <HistoryOutlined size={17} stroke={1.85} /> },
 ];
 
 const SUBTEST_META: Record<
@@ -552,12 +548,12 @@ export default function DashboardPage() {
   };
 
   return (
-    <Layout style={{ minHeight: "100dvh", background: "var(--app-bg)" }}>
+    <Layout className="dashboard-layout" style={{ minHeight: "100dvh" }}>
       <Header className="app-top-header">
         <div
           style={{
             width: "100%",
-            maxWidth: 1140,
+            maxWidth: 1280,
             marginInline: "auto",
             display: "flex",
             alignItems: "center",
@@ -803,403 +799,362 @@ export default function DashboardPage() {
           {/* VIEW 0: DASHBOARD                                               */}
           {/* =============================================================== */}
           {activeNav === "dashboard" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div className="dash-root">
               {auth.isAdmin && (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: 12,
-                    padding: "12px 16px",
-                    borderRadius: 12,
-                    border: "1px solid var(--app-info-border)",
-                    background: "var(--app-info-bg)",
-                  }}
-                >
+                <div className="dash-admin-strip">
                   <Space size={10}>
                     <SafetyCertificateOutlined style={{ color: "var(--app-accent)", fontSize: 16 }} />
-                    <Text style={{ color: "var(--app-text)", fontSize: 13 }}>
-                      Anda masuk sebagai <strong>Administrator</strong>. Progres akun ini terpisah dari progres akun Peserta.
+                    <Text style={{ color: "var(--app-text)", fontSize: 13.5 }}>
+                      Masuk sebagai <strong>Administrator</strong>. Progres akun ini terpisah dari peserta.
                     </Text>
                   </Space>
                   <Button
                     size="small"
                     type="primary"
-                    className="btn-primary-gradient"
                     icon={<SettingOutlined />}
                     onClick={() => router.push("/admin")}
                   >
-                    Buka Admin Panel
+                    Admin Panel
                   </Button>
                 </div>
               )}
-              <SectionHeader
-                title="Dashboard Persiapan CPNS"
-                subtitle={`${profile.targetPosition} · ${profile.targetAgency}`}
-                meta={
-                  <Space size={8} wrap>
-                    <Tag color="orange" style={{ margin: 0, borderRadius: 999 }}>
-                      Target SKD: {profile.targetScore} / 550
-                    </Tag>
-                    <Tag style={{ margin: 0, borderRadius: 999 }}>
-                      {activePackages.length} Paket Aktif
-                    </Tag>
-                    <Tag style={{ margin: 0, borderRadius: 999 }}>
-                      {bookmarkedQuestions.length} Soal Tersimpan
-                    </Tag>
-                  </Space>
-                }
-                action={
+
+              {/* Clean Editorial Dashboard Header */}
+              <div className="dash-header">
+                <div className="dash-header-copy">
+                  <span className="dash-eyebrow">
+                    {profile.targetPosition} · {profile.targetAgency}
+                  </span>
+                  <h1 className="dash-title">
+                    {auth.isAuthenticated && auth.fullName
+                      ? `Selamat datang, ${auth.fullName.split(" ")[0]}`
+                      : "Dashboard Persiapan SKD"}
+                  </h1>
+                  <p className="dash-subtitle tabular-nums">
+                    Target SKD {profile.targetScore} / 550 · {activePackages.length} paket aktif · {bookmarkedQuestions.length} soal tersimpan
+                  </p>
+                </div>
+
+                <div className="dash-header-actions">
                   <Button
                     type="primary"
-                    className="btn-primary-gradient"
+                    size="large"
                     icon={<PlayCircleOutlined />}
                     onClick={() => navigateToSection("tryout")}
+                    style={{ borderRadius: 12 }}
                   >
                     Mulai Tryout SKD
                   </Button>
-                }
-              />
+                </div>
+              </div>
 
-              <Card
-                style={{ borderRadius: 16, borderColor: "var(--app-border)", overflow: "hidden" }}
-                styles={{ body: { padding: 0 } }}
-              >
-                <Row>
-                  {[
-                    {
-                      label: "Target Skor SKD",
-                      value: String(profile.targetScore),
-                      sub:
-                        dashboardMetrics.bestScore > 0
-                          ? `Tercapai ${dashboardMetrics.targetPct}% · Maks 550`
-                          : "Belum ada tryout penuh",
-                      color: "var(--app-accent)",
-                    },
-                    {
-                      label: "Skor Terbaik (550)",
-                      value: dashboardMetrics.bestScore
-                        ? String(dashboardMetrics.bestScore)
-                        : "-",
-                      sub: `Rata-rata: ${avgSkdScore ?? "-"}`,
-                      color: undefined,
-                    },
-                    {
-                      label: "Sesi Selesai",
-                      value: String(completedEvaluations.length),
-                      sub: `${dashboardMetrics.fullTryoutCount} Tryout SKD penuh`,
-                      color: SUBTEST_HEX.TIU.light,
-                    },
-                    {
-                      label: "Lulus Passing Grade",
-                      value: `${dashboardMetrics.passCount} / ${dashboardMetrics.fullTryoutCount}`,
-                      sub: "TWK 65 · TIU 80 · TKP 166",
-                      color: "#2f5e41",
-                    },
-                  ].map((kpi) => (
-                    <Col xs={12} sm={6} key={kpi.label} className="dashboard-kpi-cell">
-                      <Text type="secondary" style={{ fontSize: 12, display: "block" }}>
-                        {kpi.label}
-                      </Text>
-                      <Title
-                        level={3}
-                        className="tabular-nums"
-                        style={{ margin: "4px 0 4px", color: kpi.color }}
-                      >
-                        {kpi.value}
-                      </Title>
-                      <Text type="secondary" className="tabular-nums" style={{ fontSize: 12, display: "block" }}>
-                        {kpi.sub}
-                      </Text>
-                    </Col>
-                  ))}
-                </Row>
-              </Card>
+              {/* Flat Architectural KPI Strip */}
+              <div className="dash-kpi-strip" role="region" aria-label="Ringkasan statistik belajar">
+                {[
+                  {
+                    label: "Target SKD",
+                    value: String(profile.targetScore),
+                    sub:
+                      dashboardMetrics.bestScore > 0
+                        ? `Tercapai ${dashboardMetrics.targetPct}% dari target`
+                        : "Skala maksimal 550",
+                    accent: true,
+                  },
+                  {
+                    label: "Skor Terbaik",
+                    value: dashboardMetrics.bestScore
+                      ? String(dashboardMetrics.bestScore)
+                      : "—",
+                    sub: `Rata-rata: ${avgSkdScore ?? "—"}`,
+                    accent: false,
+                  },
+                  {
+                    label: "Sesi Selesai",
+                    value: String(completedEvaluations.length),
+                    sub: `${dashboardMetrics.fullTryoutCount} tryout penuh`,
+                    accent: false,
+                  },
+                  {
+                    label: "Lulus Passing Grade",
+                    value: `${dashboardMetrics.passCount}/${dashboardMetrics.fullTryoutCount}`,
+                    sub: "TWK 65 · TIU 80 · TKP 166",
+                    accent: false,
+                  },
+                ].map((kpi) => (
+                  <div key={kpi.label} className="dash-kpi-item">
+                    <span className="dash-kpi-label">{kpi.label}</span>
+                    <strong
+                      className={`dash-kpi-value tabular-nums${kpi.accent ? " is-accent" : ""}`}
+                    >
+                      {kpi.value}
+                    </strong>
+                    <span className="dash-kpi-sub tabular-nums">{kpi.sub}</span>
+                  </div>
+                ))}
+              </div>
 
+              {/* Guided Focus Actions (only when data exists) */}
               {(guidedStudy.weakestTopic || guidedStudy.wrongQuestionIds.length > 0) && (
-                <Row gutter={[14, 14]}>
+                <div className="dash-focus-grid">
                   {guidedStudy.weakestTopic && (
-                    <Col xs={24} md={guidedStudy.wrongQuestionIds.length > 0 ? 12 : 24}>
-                      <Card
-                        style={{ borderRadius: 16, borderColor: "var(--app-border)", height: "100%" }}
-                        styles={{ body: { padding: "14px 16px" } }}
+                    <div className="dash-focus-card">
+                      <div className="dash-focus-body">
+                        <span className="dash-focus-kicker">
+                          Fokus Hari Ini · {guidedStudy.weakestTopic.subtest}
+                        </span>
+                        <strong className="dash-focus-title">
+                          {guidedStudy.weakestTopic.topic}
+                        </strong>
+                        <span className="dash-focus-meta tabular-nums">
+                          Akurasi saat ini {guidedStudy.weakestTopic.accuracy}%
+                        </span>
+                      </div>
+                      <Button
+                        size="small"
+                        icon={<PlayCircleOutlined />}
+                        onClick={() => {
+                          const hasTopicInPkg = practicePackage?.questions.some(
+                            (q) => q.topic === guidedStudy.weakestTopic!.topic
+                          );
+                          if (hasTopicInPkg) {
+                            handleStartTopic(guidedStudy.weakestTopic!.topic);
+                          } else {
+                            navigateToSection("drilling");
+                          }
+                        }}
+                        style={{ borderRadius: 12 }}
                       >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 12,
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <div style={{ minWidth: 0, flex: "1 1 200px" }}>
-                            <Space size={6} style={{ marginBottom: 4 }}>
-                              <Tag color={SUBTEST_META[guidedStudy.weakestTopic.subtest].color} style={{ margin: 0, fontWeight: 600 }}>
-                                {guidedStudy.weakestTopic.subtest}
-                              </Tag>
-                              <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                                Fokus Latihan Hari Ini
-                              </Text>
-                            </Space>
-                            <Text strong style={{ fontSize: 15, color: "var(--app-text)", display: "block" }}>
-                              {guidedStudy.weakestTopic.topic}
-                            </Text>
-                            <Text type="secondary" className="tabular-nums" style={{ fontSize: 12.5 }}>
-                              Akurasi saat ini: {guidedStudy.weakestTopic.accuracy}%
-                            </Text>
-                          </div>
-
-                          <Button
-                            size="small"
-                            icon={<PlayCircleOutlined />}
-                            onClick={() => {
-                              const hasTopicInPkg = practicePackage?.questions.some(
-                                (q) => q.topic === guidedStudy.weakestTopic!.topic
-                              );
-                              if (hasTopicInPkg) {
-                                handleStartTopic(guidedStudy.weakestTopic!.topic);
-                              } else {
-                                navigateToSection("drilling");
-                              }
-                            }}
-                            style={{
-                              borderRadius: 999,
-                              height: 32,
-                              paddingInline: 14,
-                              fontWeight: 600,
-                              borderColor: "var(--app-border)",
-                              color: "var(--app-text)",
-                              background: "var(--app-subtle)",
-                            }}
-                          >
-                            Latih Topik
-                          </Button>
-                        </div>
-                      </Card>
-                    </Col>
+                        Latih Topik
+                      </Button>
+                    </div>
                   )}
 
                   {guidedStudy.wrongQuestionIds.length > 0 && (
-                    <Col xs={24} md={guidedStudy.weakestTopic ? 12 : 24}>
-                      <Card
-                        style={{ borderRadius: 16, borderColor: "var(--app-border)", height: "100%" }}
-                        styles={{ body: { padding: "14px 16px" } }}
+                    <div className="dash-focus-card">
+                      <div className="dash-focus-body">
+                        <span className="dash-focus-kicker">
+                          Perlu Diulang · Soal Salah Terakhir
+                        </span>
+                        <strong className="dash-focus-title tabular-nums">
+                          {guidedStudy.wrongQuestionIds.length} soal belum optimal
+                        </strong>
+                        <span className="dash-focus-meta">
+                          Dari {guidedStudy.latestTitle}
+                        </span>
+                      </div>
+                      <Button
+                        size="small"
+                        icon={<RedoOutlined />}
+                        onClick={() => {
+                          const s = createWrongReviewSession({
+                            sourceTitle: guidedStudy.latestTitle,
+                            wrongQuestionIds: guidedStudy.wrongQuestionIds,
+                          });
+                          router.push(`/exam/${s.id}`);
+                        }}
+                        style={{ borderRadius: 12 }}
                       >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 12,
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <div style={{ minWidth: 0, flex: "1 1 200px" }}>
-                            <Space size={6} style={{ marginBottom: 4 }}>
-                              <Tag color="warning" style={{ margin: 0, fontWeight: 600 }}>
-                                Perlu Diulang
-                              </Tag>
-                              <Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                                Soal Salah Terakhir
-                              </Text>
-                            </Space>
-                            <Text strong style={{ fontSize: 15, color: "var(--app-text)", display: "block" }} className="tabular-nums">
-                              {guidedStudy.wrongQuestionIds.length} soal belum optimal
-                            </Text>
-                            <Text type="secondary" style={{ fontSize: 12.5, display: "block", lineHeight: 1.4 }}>
-                              Dari {guidedStudy.latestTitle}
-                            </Text>
-                          </div>
-
-                          <Button
-                            size="small"
-                            icon={<RedoOutlined />}
-                            onClick={() => {
-                              const s = createWrongReviewSession({
-                                sourceTitle: guidedStudy.latestTitle,
-                                wrongQuestionIds: guidedStudy.wrongQuestionIds,
-                              });
-                              router.push(`/exam/${s.id}`);
-                            }}
-                            style={{
-                              borderRadius: 999,
-                              height: 32,
-                              paddingInline: 14,
-                              fontWeight: 600,
-                              borderColor: "var(--app-border)",
-                              color: "var(--app-text)",
-                              background: "var(--app-subtle)",
-                            }}
-                          >
-                            Ulangi Soal
-                          </Button>
-                        </div>
-                      </Card>
-                    </Col>
+                        Ulangi Soal
+                      </Button>
+                    </div>
                   )}
-                </Row>
+                </div>
               )}
 
-              <Card
-                title="Kesiapan Passing Grade Subtes"
-                style={{ borderRadius: 16, borderColor: "var(--app-border)", overflow: "hidden" }}
-                styles={{
-                  header: { padding: "10px 18px", minHeight: 42 },
-                  body: { padding: dashboardMetrics.latestFullTryout ? 0 : "14px 18px" },
-                }}
-                extra={
-                  dashboardMetrics.latestFullTryout && (
-                    <Button
-                      size="small"
+              {/* Passing Grade Readiness Panel */}
+              <section className="dash-panel" aria-label="Kesiapan Passing Grade Subtes">
+                <div className="dash-panel-head">
+                  <div>
+                    <h2 className="dash-panel-title">Kesiapan Passing Grade BKN</h2>
+                    <p className="dash-panel-sub">
+                      {dashboardMetrics.latestFullTryout
+                        ? "Berdasarkan sesi Tryout SKD penuh terakhir Anda"
+                        : "Mulai 1 sesi tryout penuh (110 soal) untuk memetakan skor tiap subtes"}
+                    </p>
+                  </div>
+                  {dashboardMetrics.latestFullTryout ? (
+                    <button
+                      type="button"
+                      className="dash-link-btn"
                       onClick={() =>
                         router.push(`/result/${dashboardMetrics.latestFullTryout!.sessionId}`)
                       }
                     >
-                      Lihat Pembahasan Terakhir
-                    </Button>
-                  )
-                }
-              >
-                {dashboardMetrics.latestFullTryout ? (
-                  <Row>
-                    {(["TWK", "TIU", "TKP"] as const).map((sub) => {
-                      const breakdown =
-                        dashboardMetrics.latestFullTryout!.subtestScores[sub];
-                      const score = breakdown?.score ?? 0;
-                      const maxScore = breakdown?.maxScore ?? OFFICIAL_SKD_CONFIG[sub].maxScore;
-                      const pg = OFFICIAL_SKD_CONFIG[sub].passingGrade;
-                      const passed = score >= pg;
-                      const pct = Math.min(100, Math.round((score / maxScore) * 100));
-                      const barColor = passed
-                        ? "#2f5e41"
-                        : SUBTEST_HEX[sub].light;
-                      return (
-                        <Col xs={24} md={8} key={sub} className="dashboard-subtest-cell">
-                          <div
-                            style={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              marginBottom: 6,
-                            }}
-                          >
-                            <Text strong style={{ color: SUBTEST_HEX[sub].light }}>
-                              {sub}
-                            </Text>
-                            <Tag color={passed ? "success" : "warning"} style={{ margin: 0 }}>
-                              {passed ? "Lulus PG" : `Perlu +${pg - score}`}
-                            </Tag>
-                          </div>
-                          <div
-                            style={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "baseline",
-                              marginBottom: 8,
-                            }}
-                          >
-                            <Text strong className="tabular-nums" style={{ fontSize: 22 }}>
-                              {score}
-                            </Text>
-                            <Text type="secondary" className="tabular-nums" style={{ fontSize: 12 }}>
-                              PG {pg} · Maks {maxScore}
-                            </Text>
-                          </div>
-                          <Progress
-                            percent={pct}
-                            showInfo={false}
-                            size="small"
-                            strokeColor={barColor}
-                          />
-                        </Col>
-                      );
-                    })}
-                  </Row>
-                ) : (
-                  <Empty
-                    description="Belum ada hasil Tryout SKD penuh (110 soal). Mulai tryout pertama untuk memetakan kesiapan TWK, TIU, dan TKP Anda."
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  >
-                    <Button
-                      type="primary"
-                      className="btn-primary-gradient"
+                      Lihat Pembahasan →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="dash-link-btn"
                       onClick={() => navigateToSection("tryout")}
                     >
-                      Pilih Paket Tryout SKD
-                    </Button>
-                  </Empty>
-                )}
-              </Card>
+                      Pilih Paket →
+                    </button>
+                  )}
+                </div>
 
-              <Row gutter={[14, 14]}>
-                <Col xs={24} sm={12} md={6}>
-                  <Card
-                    hoverable
-                    size="small"
-                    onClick={() => navigateToSection("tryout")}
-                    style={{ borderRadius: 14, borderColor: "var(--app-info-border)", background: "var(--app-info-bg)" }}
-                  >
-                    <Space orientation="vertical" size={4}>
-                      <FileTextOutlined style={{ fontSize: 18, color: "var(--app-accent)" }} />
-                      <Text strong style={{ color: "var(--app-text)" }}>Tryout SKD CAT</Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        Simulasi 110 soal standar BKN (100 menit)
-                      </Text>
-                    </Space>
-                  </Card>
-                </Col>
-                <Col xs={24} sm={12} md={6}>
-                  <Card
-                    hoverable
-                    size="small"
-                    onClick={() => navigateToSection("subtest")}
-                    style={{ borderRadius: 14, borderColor: "var(--app-border)", background: "var(--app-surface)" }}
-                  >
-                    <Space orientation="vertical" size={4}>
-                      <AppstoreOutlined style={{ fontSize: 18, color: SUBTEST_HEX.TIU.light }} />
-                      <Text strong style={{ color: "var(--app-text)" }}>Latihan Subtes</Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        Fokus pertajam TWK, TIU, atau TKP
-                      </Text>
-                    </Space>
-                  </Card>
-                </Col>
-                <Col xs={24} sm={12} md={6}>
-                  <Card
-                    hoverable
-                    size="small"
-                    onClick={() => navigateToSection("drilling")}
-                    style={{ borderRadius: 14, borderColor: "var(--app-border)", background: "var(--app-surface)" }}
-                  >
-                    <Space orientation="vertical" size={4}>
-                      <BulbOutlined style={{ fontSize: 18, color: "var(--app-accent)" }} />
-                      <Text strong style={{ color: "var(--app-text)" }}>Drilling Topik</Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        Latihan cepat berdasarkan topik spesifik
-                      </Text>
-                    </Space>
-                  </Card>
-                </Col>
-                <Col xs={24} sm={12} md={6}>
-                  <Card
-                    hoverable
-                    size="small"
-                    onClick={() => navigateToSection("history")}
-                    style={{ borderRadius: 14, borderColor: "var(--app-border)", background: "var(--app-surface)" }}
-                  >
-                    <Space orientation="vertical" size={4}>
-                      <BarChartOutlined style={{ fontSize: 18, color: "#2f5e41" }} />
-                      <Text strong style={{ color: "var(--app-text)" }}>Riwayat & Evaluasi</Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        Tinjau skor, waktu, dan pembahasan
-                      </Text>
-                    </Space>
-                  </Card>
-                </Col>
-              </Row>
+                <div className="dash-pg-grid">
+                  {(["TWK", "TIU", "TKP"] as const).map((sub) => {
+                    const hasResult = Boolean(dashboardMetrics.latestFullTryout);
+                    const breakdown = dashboardMetrics.latestFullTryout?.subtestScores[sub];
+                    const score = breakdown?.score ?? 0;
+                    const maxScore = breakdown?.maxScore ?? OFFICIAL_SKD_CONFIG[sub].maxScore;
+                    const pg = OFFICIAL_SKD_CONFIG[sub].passingGrade;
+                    const passed = hasResult && score >= pg;
+                    const pct = Math.min(100, Math.round((score / maxScore) * 100));
+                    const pgMarkerPct = Math.round((pg / maxScore) * 100);
+
+                    return (
+                      <div key={sub} className="dash-pg-col">
+                        <div className="dash-pg-col-top">
+                          <span className="dash-pg-code">{sub}</span>
+                          {hasResult ? (
+                            <span className={`dash-status-pill${passed ? " is-pass" : " is-warn"}`}>
+                              {passed ? "Lulus PG" : `Kurang ${pg - score}`}
+                            </span>
+                          ) : (
+                            <span className="dash-status-pill is-idle tabular-nums">
+                              PG {pg}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="dash-pg-score-row tabular-nums">
+                          <strong className="dash-pg-score">{hasResult ? score : "—"}</strong>
+                          <span className="dash-pg-max">/ {maxScore}</span>
+                        </div>
+
+                        <div className="dash-pg-bar" aria-hidden="true">
+                          <div
+                            className={`dash-pg-bar-fill${passed ? " is-pass" : ""}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                          <span
+                            className="dash-pg-threshold"
+                            style={{ left: `${pgMarkerPct}%` }}
+                            title={`Ambang batas ${pg}`}
+                          />
+                        </div>
+
+                        <div className="dash-pg-foot tabular-nums">
+                          <span>Ambang batas {pg}</span>
+                          <span>{hasResult ? `${pct}%` : "Belum diuji"}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Actionable 2-Column Workspace Split */}
+              <div className="dash-split-grid">
+                {/* Left: Recommended Packages */}
+                <section className="dash-panel" aria-label="Paket Tryout Siap Dikerjakan">
+                  <div className="dash-panel-head">
+                    <div>
+                      <h2 className="dash-panel-title">Paket Tryout Siap Dikerjakan</h2>
+                      <p className="dash-panel-sub">Langsung mulai simulasi CAT 100 menit</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="dash-link-btn"
+                      onClick={() => navigateToSection("tryout")}
+                    >
+                      Semua Paket →
+                    </button>
+                  </div>
+
+                  <div className="dash-list">
+                    {unlockedPracticePackages.slice(0, 3).map((pkg) => (
+                      <div key={pkg.id} className="dash-list-row">
+                        <div className="dash-list-copy">
+                          <strong className="dash-list-title">{pkg.name}</strong>
+                          <span className="dash-list-meta tabular-nums">
+                            {pkg.questions.length} soal tersedia · Simulasi CAT BKN
+                          </span>
+                        </div>
+                        <Button
+                          size="small"
+                          type="default"
+                          icon={<PlayCircleOutlined />}
+                          onClick={() => handleStartTryout(pkg.id)}
+                          style={{ borderRadius: 12 }}
+                        >
+                          Mulai
+                        </Button>
+                      </div>
+                    ))}
+                    {unlockedPracticePackages.length === 0 && (
+                      <p className="dash-empty-note">
+                        Belum ada paket terbuka. Buka menu Tryout SKD untuk melihat katalog paket.
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {/* Right: Quick Subtest Practice + Recent Activity */}
+                <section className="dash-panel" aria-label="Latihan Cepat dan Riwayat Terakhir">
+                  <div className="dash-panel-head">
+                    <div>
+                      <h2 className="dash-panel-title">Latihan Cepat &amp; Riwayat</h2>
+                      <p className="dash-panel-sub">Pilih satu subtes atau tinjau sesi terakhir</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="dash-link-btn"
+                      onClick={() => navigateToSection("history")}
+                    >
+                      Riwayat →
+                    </button>
+                  </div>
+
+                  <div className="dash-quick-subtests">
+                    {(["TWK", "TIU", "TKP"] as const).map((sub) => (
+                      <button
+                        key={sub}
+                        type="button"
+                        className="dash-subtest-btn"
+                        onClick={() => handleStartSubtest(sub)}
+                      >
+                        <strong>Latih {sub}</strong>
+                        <span className="tabular-nums">{practiceCounts[sub]} soal</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="dash-recent-block">
+                    <span className="dash-recent-heading">Aktivitas Terakhir</span>
+                    {completedEvaluations.length > 0 ? (
+                      <div className="dash-list">
+                        {completedEvaluations.slice(0, 3).map((ev) => (
+                          <button
+                            key={ev.sessionId}
+                            type="button"
+                            className="dash-recent-row"
+                            onClick={() => router.push(`/result/${ev.sessionId}`)}
+                          >
+                            <div className="dash-list-copy">
+                              <strong className="dash-list-title">{ev.title}</strong>
+                              <span className="dash-list-meta tabular-nums">
+                                Skor {ev.totalScore} / {ev.maxTotalScore}
+                              </span>
+                            </div>
+                            <span
+                              className={`dash-status-pill${ev.passedAllPassingGrades ? " is-pass" : " is-warn"}`}
+                            >
+                              {ev.passedAllPassingGrades ? "Lulus" : "Review"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="dash-empty-note">
+                        Belum ada sesi selesai. Hasil latihan dan pembahasan akan muncul di sini.
+                      </p>
+                    )}
+                  </div>
+                </section>
+              </div>
             </div>
           )}
 

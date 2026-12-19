@@ -749,7 +749,7 @@ function ProfilePageContent() {
         <div
           style={{
             width: "100%",
-            maxWidth: 1140,
+            maxWidth: 1280,
             marginInline: "auto",
             display: "flex",
             alignItems: "center",

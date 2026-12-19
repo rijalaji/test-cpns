@@ -2,7 +2,7 @@
 
 import React from "react";
 import { App, Button, ConfigProvider, Tooltip, theme } from "antd";
-import { MoonOutlined, SunOutlined } from "@ant-design/icons";
+import { IconMoon, IconSun } from "@tabler/icons-react";
 import idID from "antd/locale/id_ID";
 import { SupabaseSyncBootstrap } from "@/components/SupabaseSyncBootstrap";
 import { toggleThemeMode, useThemeMode } from "@/lib/theme-store";
@@ -14,8 +14,9 @@ export function ThemeToggleButton({ size = "middle" }: { size?: "small" | "middl
   return (
     <Tooltip title={isDark ? "Ganti ke Mode Terang" : "Ganti ke Mode Malam"}>
       <Button
+        type="text"
         size={size}
-        icon={isDark ? <SunOutlined /> : <MoonOutlined />}
+        icon={isDark ? <IconSun size={18} stroke={1.85} /> : <IconMoon size={18} stroke={1.85} />}
         onClick={toggleThemeMode}
         aria-label={isDark ? "Aktifkan mode terang" : "Aktifkan mode malam"}
       />
@@ -40,7 +41,7 @@ export function ThemeProviderShell({
         algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: isDark
           ? {
-              colorPrimary: "#c65205",
+              colorPrimary: "#ed732e",
               colorInfo: "#ed732e",
               colorSuccess: "#4ade80",
               colorSuccessBg: "rgba(47, 94, 65, 0.28)",
@@ -54,10 +55,10 @@ export function ThemeProviderShell({
               colorErrorBg: "rgba(185, 28, 28, 0.24)",
               colorErrorBorder: "rgba(248, 113, 113, 0.38)",
               colorErrorText: "#fca5a5",
-              colorBgLayout: "#141210",
-              colorBgContainer: "#1b1815",
-              colorBgElevated: "#24201c",
-              colorBorderSecondary: "#332d27",
+              colorBgLayout: "#111113",
+              colorBgContainer: "#18181b",
+              colorBgElevated: "#202024",
+              colorBorderSecondary: "#2c2c32",
               borderRadius: 10,
               controlHeight: 38,
               controlHeightSM: 32,
@@ -65,12 +66,12 @@ export function ThemeProviderShell({
               fontFamily,
             }
           : {
-              colorPrimary: "#1c1917",
+              colorPrimary: "#c65205",
               colorInfo: "#c65205",
               colorSuccess: "#236b3e",
-              colorSuccessBg: "#eef5f0",
-              colorSuccessBorder: "#b7d9c2",
-              colorSuccessText: "#234a32",
+              colorSuccessBg: "#f0fdf4",
+              colorSuccessBorder: "#bbf7d0",
+              colorSuccessText: "#166534",
               colorWarning: "#b45309",
               colorWarningBg: "#fffbeb",
               colorWarningBorder: "#fde68a",
@@ -79,12 +80,12 @@ export function ThemeProviderShell({
               colorErrorBg: "#fef2f2",
               colorErrorBorder: "#fecaca",
               colorErrorText: "#991b1b",
-              colorTextBase: "#1c1917",
-              colorTextSecondary: "#57534e",
-              colorBgLayout: "#f8f4ed",
+              colorTextBase: "#18181b",
+              colorTextSecondary: "#52525b",
+              colorBgLayout: "#f6f7f9",
               colorBgContainer: "#ffffff",
-              colorBgElevated: "#fcfbf7",
-              colorBorderSecondary: "#dbd8cd",
+              colorBgElevated: "#ffffff",
+              colorBorderSecondary: "#e3e6ec",
               borderRadius: 10,
               controlHeight: 38,
               controlHeightSM: 32,
@@ -94,19 +95,25 @@ export function ThemeProviderShell({
         components: {
           Layout: isDark
             ? {
-                headerBg: "#1b1815",
-                bodyBg: "#141210",
+                headerBg: "#111113",
+                bodyBg: "#111113",
               }
             : {
-                headerBg: "#fcfbf7",
-                bodyBg: "#f8f4ed",
+                headerBg: "#ffffff",
+                bodyBg: "#f6f7f9",
               },
           Card: { borderRadiusLG: 14 },
           Button: {
-            borderRadius: 10,
-            controlHeight: 38,
-            controlHeightSM: 32,
-            controlHeightLG: 44,
+            borderRadius: 12,
+            borderRadiusSM: 12,
+            borderRadiusLG: 12,
+            fontWeight: 600,
+            contentFontSize: 14,
+            contentFontSizeSM: 13,
+            contentFontSizeLG: 14.5,
+            controlHeight: 40,
+            controlHeightSM: 34,
+            controlHeightLG: 46,
           },
           Input: { borderRadius: 10, controlHeight: 38, controlHeightSM: 32 },
           InputNumber: { borderRadius: 10, controlHeight: 38, controlHeightSM: 32 },
